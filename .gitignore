@@ -223,5 +223,7 @@ __marimo__/
 .streamlit/secrets.toml
 
 *.md
+!README.md
 md/*
 *.png
+*.txt
