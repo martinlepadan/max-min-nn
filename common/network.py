@@ -1,37 +1,34 @@
 import copy
 import numpy as np
 
-from fuzzy import impl
+from common.base import FuzzyModel
+from common.fuzzy import impl
 from common.metrics import r2_score
 
 
 def layer_sizes(n_inputs: int, hidden: list | None = None) -> list:
-    """
-    Return the list of layers for a network
-    """
+    """Layer sizes, input included, with one output unit. Default hidden sizes: 2n, 4n, 2n, n."""
     if hidden is None:
-        hidden = [2 * n_inputs, n_inputs]
+        hidden = [2 * n_inputs, 4 * n_inputs, 2 * n_inputs, n_inputs]
     return [n_inputs, *hidden, 1]
 
 
 class BaseMaxMinNet:
-    """
-    Base class of the Max-Min network, all versions inherits from this class by overriding the neuron and backward_layer methods.
-    """
+    """Base class of the max-min networks of the articles. A version overrides `neuron` and
+    `backward_layer`."""
 
     version = "BASE"
 
-    def __init__(self, sizes: list, seed: int = 0, use_gradient_step: bool = True, adaptative: bool = False):
+    def __init__(self, sizes: list, seed: int = 0, use_gradient_step: bool = False):
         self.sizes = list(sizes)
         self.use_gradient_step = use_gradient_step
-        self.adaptative = adaptative
         rng = np.random.default_rng(seed)
         self.A = [rng.random((sizes[k + 1], sizes[k])) for k in range(len(sizes) - 1)]
         self.b = None
         self._init_extra(rng)
 
     def _init_extra(self, rng):
-        """Init extra parameters for the next version"""
+        """Hook for version-specific parameters (overridden by V2Net)."""
         pass
 
     def _on_epoch_start(self):
@@ -41,86 +38,24 @@ class BaseMaxMinNet:
         pass
 
     def neuron(self, k: int, z: np.ndarray) -> np.ndarray:
-        """
-        Logic of the neuron for layer k applied to input z_{k-1}.
-
-        Parameters
-        ----------
-        k : int
-            Layer index
-        z : np.ndarray
-            Input to the layer (activations from the previous layer, z_{k-1}).
-
-        Returns
-        -------
-        np.ndarray
-            Output of the layer (activations for the next layer, z_k).
-        """
+        """Return the output of layer `k` for input `z`."""
         raise NotImplementedError
 
     def backward_layer(self, k, z_prev, t, lam_a, lam_b, beta):
-        """
-        Backward pass for layer k.
-
-        Parameters
-        ----------
-        k : int
-            Layer index
-        z_prev : np.ndarray
-            Input to the layer (activations from the previous layer, z_{k-1}).
-        t : np.ndarray
-            Target for the layer.
-        lam_a : float
-            Regularization parameter for the weights
-        beta : float
-            Step size.
-        lam_b : float
-            Regularization parameter for the switchs
-
-        Returns
-        -------
-        np.ndarray
-            Updated target for the previous layer.
-        """
+        """Backward pass of layer `k`: update its weights and return the target of the
+        previous layer. `lam_a` and `lam_b` are the update rates of the weights and of the
+        switches, `beta` the gradient step."""
         raise NotImplementedError
 
 
     @staticmethod
     def greatest_solution(z_prev, t):
-        """
-        Compute the greatest solution a of the equation mmp(a, z_prev) = t
-        Parameters
-        ----------
-        z_prev : np.ndarray
-            Input to the layer (activations from the previous layer, z_{k-1}).
-        t : np.ndarray
-            Target for the layer.
-        Returns
-        -------
-        np.ndarray
-            Solution of the equation
-        """
+        """Greatest solution `a` of `mmp(a, z_prev) = t`, of shape (len(t), len(z_prev))."""
         z_prev = np.asarray(z_prev, dtype=float)
         t = np.asarray(t, dtype=float)
         return impl(z_prev[None, :], t[:, None])
 
 
-    @staticmethod
-    def adaptative_approx(z_prev, t):
-        """
-        Adaptive approximate solution of mmp(a, z_prev) = t
-        """
-        z_prev = np.asarray(z_prev, dtype=float)
-        t = np.asarray(t, dtype=float)
-
-        x_bar = z_prev.max()
-        b_bar = np.minimum(x_bar, t)
-        is_max = z_prev == x_bar
-
-        a = np.random.rand(t.shape[0], z_prev.shape[0])
-        a[:, is_max] = b_bar[:, None]
-        return a
-    
     @property
     def n_layers(self) -> int:
         return len(self.A)
@@ -130,16 +65,7 @@ class BaseMaxMinNet:
         return self.sizes[0]
 
     def forward(self, x):
-        """Forward pass through the network
-        Parameters
-        ----------
-        x : np.ndarray
-            Input to the network (activations for the first layer, z_0).
-        Returns
-        -------
-        list of np.ndarray
-            Activations for each layer
-        """
+        """Forward pass: return the list of activations, input included."""
 
         z = np.asarray(x, dtype=float)
         activations = [z]
@@ -149,33 +75,23 @@ class BaseMaxMinNet:
         return activations
 
     def predict(self, X):
-        """List of predictions for each input in X"""
+        """Return one prediction per row of X."""
         X = np.asarray(X, dtype=float)
         return np.array([self.forward(x)[-1][0] for x in X])
 
     def _snapshot(self):
-        """Copy of the weights and switches"""
         return (copy.deepcopy(self.A), copy.deepcopy(self.b))
 
     def _restore(self, snap):
         self.A, self.b = copy.deepcopy(snap[0]), copy.deepcopy(snap[1])
 
-    def fit(self, X, Y, X_eval, Y_eval, lam=1e-7, lam_b=0.05, beta=1e-2,
-            epochs=300, patience=20, delta=1e-3, verbose=False, X_test=None, Y_test=None):
-        """
-        Train the network on the dataset (X, Y) -> forward pass then back propagation.
-        Early stopping on R2 is implemented to stop the training if not useful anymore.
-        Bests weights are restored at the end.
+    def fit(self, X, Y, X_eval, Y_eval, lam=1e-9, lam_b=0.05, beta=1e-2,
+            epochs=300, patience=20, delta=1e-3, verbose=False, X_test=None, Y_test=None,
+            seed=0):
+        """Train one example at a time (forward pass, then backward pass through every layer).
 
-        `X_test`/`Y_test` : jeu de suivi optionnel (monitoring seul, ne sert pas à
-        l'early-stopping) pour tracer la courbe R² train/test. À défaut, on suit la
-        validation. Historiques dans `self.r2_train_hist` / `self.r2_test_hist`.
-
-        Returns
-        -------
-        list of float
-            R2 on the validation set at each epoch
-        """
+        Stops early when the R2 on `(X_eval, Y_eval)` has not gained `delta` for `patience`
+        epochs, then restores the best weights. Returns that R2 for each epoch."""
         X = np.asarray(X, dtype=float)
         Y = np.asarray(Y, dtype=float)
 
@@ -219,3 +135,22 @@ class BaseMaxMinNet:
 
         self._restore(best_snapshot)
         return history
+
+
+class NetBench(FuzzyModel):
+    """Adapter giving V1Net and V2Net the benchmark interface: a class-level `fit`, which
+    holds out 20% of the rows for early stopping, and a continuous `predict_proba`."""
+
+    def __init__(self, net):
+        self.net = net
+
+    @classmethod
+    def fit(cls, net_class, X, y, seed=0, net_kwargs=None):
+        from common.data import train_val_split
+        Xt, yt, Xv, yv = train_val_split(np.asarray(X, float), np.asarray(y, float))
+        net = net_class(layer_sizes(X.shape[1]), seed=seed, **(net_kwargs or {}))
+        net.fit(Xt, yt, Xv, yv)
+        return cls(net)
+
+    def predict_proba(self, X):
+        return self.net.predict(X)

@@ -1,0 +1,10 @@
+variable,min,Q1,médiane,moyenne,Q3,max,écart-type,manquants,hors 1.5×IQR
+Clump_thickness,1,2.0,4.0,4.44,6.0,10,2.82,0,0
+Uniformity_of_cell_size,1,1.0,1.0,3.15,5.0,10,3.07,0,0
+Uniformity_of_cell_shape,1,1.0,1.0,3.22,5.0,10,2.99,0,0
+Marginal_adhesion,1,1.0,1.0,2.83,4.0,10,2.86,0,59
+Single_epithelial_cell_size,1,2.0,2.0,3.23,4.0,10,2.22,0,54
+Bare_nuclei,1,1.0,1.0,3.54,6.0,10,3.64,16,0
+Bland_chromatin,1,2.0,3.0,3.45,5.0,10,2.45,0,20
+Normal_nucleoli,1,1.0,1.0,2.87,4.0,10,3.05,0,75
+Mitoses,1,1.0,1.0,1.60,1.0,10,1.73,0,120

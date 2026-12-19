@@ -1,0 +1,11 @@
+variable,rôle attendu,r médian (10 graines),r absolu médian,r absolu max (10 graines)
+x0,génératrice,+0.289,0.289,0.372
+x1,génératrice,+0.307,0.307,0.375
+x2,génératrice,+0.313,0.313,0.388
+x3,génératrice,+0.307,0.307,0.430
+x4,génératrice,+0.302,0.302,0.393
+x5,génératrice,+0.315,0.315,0.386
+x6,distracteur,+0.010,0.043,0.092
+x7,distracteur,+0.005,0.035,0.138
+x8,distracteur,+0.014,0.038,0.068
+x9,distracteur,-0.000,0.044,0.124

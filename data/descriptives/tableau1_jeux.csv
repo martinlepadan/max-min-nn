@@ -1,0 +1,6 @@
+jeu,observations,variables (brutes),variables (modèle),sortie,classe positive,valeurs manquantes,source,régime testé
+V1,1000,12,12,"continue [0,1]",—,0,simulé (réseau max-min V1),régression graduée propre
+MONK-1,432,6 nominales,17,binaire,50.0 %,0,UCI 70,logique discrète (DNF courte)
+MONK-2,432,6 nominales,17,binaire,32.9 %,0,UCI 70 (cible recalculée),logique discrète (comptage)
+TicTacToe,958,9 nominales,27,binaire,65.3 %,0,UCI 101,logique discrète (DNF à 8 termes)
+BCW,683,9 numériques (1–10),27,binaire,35.0 %,16 lignes retirées,UCI 15,réel bruité

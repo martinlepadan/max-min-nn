@@ -1,0 +1,8 @@
+# Versions exactes de l'environnement qui a produit resultats/banc_cv.json (Python 3.12).
+numpy==2.5.0
+pandas==3.0.3
+scipy==1.18.0
+scikit-learn==1.9.0
+matplotlib==3.11.0
+joblib==1.5.3
+ucimlrepo==0.0.7
