@@ -38,7 +38,7 @@ Aucun réglage par jeu : les quatre hyperparamètres sont déclarés une fois po
 
 ## Résultats
 
-Validation croisée à 5 plis répétée sur 5 graines, médiane (`resultats/BANC_CV.md`, tableau 4 du
+Validation croisée à 5 plis répétée sur 5 graines, médiane (`results/CV_BENCHMARK.md`, tableau 4 du
 mémoire). R² sur XNOR, taux de bonne classification ailleurs.
 
 | jeu | V2-Δ | V1 | V2 | CART |
@@ -71,21 +71,21 @@ common/            l'algèbre et les réseaux des articles
 models/
   v2/credit_delta.py V2-Δ, le modèle proposé : entraînement, élagage, lecture des règles
   cart/model.py      CART (scikit-learn), la ligne de base
-experiences/       tout ce qui produit un chiffre ou une figure
-  jeux.py            les cinq jeux et la fonction de score
-  modeles.py         les quatre modèles comparés, sous une signature commune
-  banc_cv.py         le banc en validation croisée : 14 blocs, magasin reprenable
-  protocole.py         … son protocole (découpage, parallélisme, magasin)
-  variantes.py         … ses entraînements de comparaison (ablations)
-  interrupteur.py      … le même réseau avec un interrupteur libre
-  compare_magasins.py  … la comparaison de deux magasins (non-régression)
-  banc.py            le banc en découpage 50/50
-  tableaux_annexes.py  les tableaux 6 à 8 du mémoire (50/50)
+experiments/       tout ce qui produit un chiffre ou une figure
+  datasets.py            les cinq jeux et la fonction de score
+  compared_models.py         les quatre modèles comparés, sous une signature commune
+  cv_benchmark.py         le banc en validation croisée : 14 blocs, magasin reprenable
+  protocol.py         … son protocole (découpage, parallélisme, magasin)
+  variants.py         … ses entraînements de comparaison (ablations)
+  free_switch.py      … le même réseau avec un interrupteur libre
+  compare_stores.py  … la comparaison de deux magasins (non-régression)
+  split_benchmark.py            le banc en découpage 50/50
+  appendix_tables.py  les tableaux 6 à 8 du mémoire (50/50)
   diagnostic_v2.py   pourquoi V2 échoue : deux démonstrations rejouables
-  fig_reparation.py  la figure 2 du mémoire
-  figures_annexe.py  cinq figures d'illustration
-resultats/         banc_cv.json (toutes les mesures) et BANC_CV.md (les tableaux)
-figures/           les figures en PDF (`fig_reparation_monk2.pdf` est la figure 2 du mémoire)
+  fig_repair.py  la figure 2 du mémoire
+  appendix_figures.py  cinq figures d'illustration
+results/         cv_benchmark.json (toutes les mesures) et CV_BENCHMARK.md (les tableaux)
+figures/           les figures en PDF (`fig_repair_monk2.pdf` est la figure 2 du mémoire)
 tests/             contrôles rapides
 md/                trois documents de conception rédigés pendant le stage
 ```
@@ -97,34 +97,34 @@ une machine occupée par d'autres calculs et peuvent être plus courtes sur une 
 
 | dans le mémoire | commande | durée |
 |---|---|---|
-| tableaux 3 et 4 — le banc | `python -m experiences.banc_cv --blocs banc` | 30 min à 1 h |
-| tableau 5 — l'élagage | `python -m experiences.banc_cv --blocs elagage` | du même ordre |
-| *(hors mémoire)* comparaison appariée à CART, test de Wilcoxon | `python -m experiences.banc_cv --blocs apparie` | 30 min à 1 h |
-| *(hors mémoire)* les quatorze blocs, ablations comprises | `python -m experiences.banc_cv --rapide` | ~13 h |
-| tableau 6 — régimes de l'interrupteur | `python -m experiences.tableaux_annexes --tableaux regimes` | ~10 min |
-| tableau 7 — cible des couches cachées | `python -m experiences.tableaux_annexes --tableaux cibles` | ~20 min |
-| tableau 8 — balayage des réglages | `python -m experiences.tableaux_annexes --tableaux reglages` | plusieurs heures |
-| figure 2 — régimes de résolution | `python -m experiences.fig_reparation --jeux monk2` | ~20 min |
-| §6.4 — l'agrégation par moyenne ne résout rien | `python -m experiences.diagnostic_v2 --sections B` | 10 s |
+| tableaux 3 et 4 — le banc | `python -m experiments.cv_benchmark --blocks banc` | 30 min à 1 h |
+| tableau 5 — l'élagage | `python -m experiments.cv_benchmark --blocks elagage` | du même ordre |
+| *(hors mémoire)* comparaison appariée à CART, test de Wilcoxon | `python -m experiments.cv_benchmark --blocks apparie` | 30 min à 1 h |
+| *(hors mémoire)* les quatorze blocs, ablations comprises | `python -m experiments.cv_benchmark --quick` | ~13 h |
+| tableau 6 — régimes de l'interrupteur | `python -m experiments.appendix_tables --tables regimes` | ~10 min |
+| tableau 7 — cible des couches cachées | `python -m experiments.appendix_tables --tables cibles` | ~20 min |
+| tableau 8 — balayage des réglages | `python -m experiments.appendix_tables --tables reglages` | plusieurs heures |
+| figure 2 — régimes de résolution | `python -m experiments.fig_repair --datasets monk2` | ~20 min |
+| §6.4 — l'agrégation par moyenne ne résout rien | `python -m experiments.diagnostic_v2 --sections B` | 10 s |
 
 Un seul ajustement de V2-Δ sur TicTacToe ou BCW prend de deux à quatre minutes : ce sont ces
 deux jeux qui font l'essentiel des durées.
 
-`banc_cv` écrit chaque cellule dans `resultats/banc_cv.json` dès qu'elle est calculée et saute
+`cv_benchmark` écrit chaque cellule dans `results/cv_benchmark.json` dès qu'elle est calculée et saute
 celles qui y sont déjà : relancer la même commande reprend où elle s'était arrêtée. Pour
 **recalculer** au lieu de relire, donner un autre magasin, puis le comparer à celui du dépôt :
 
 ```bash
-python -m experiences.banc_cv --blocs banc --store /tmp/verif.json --out /tmp/verif.md
-python -m experiences.compare_magasins resultats/banc_cv.json /tmp/verif.json
+python -m experiments.cv_benchmark --blocks banc --store /tmp/verif.json --out /tmp/verif.md
+python -m experiments.compare_stores results/cv_benchmark.json /tmp/verif.json
 ```
 
 Les résultats sont déterministes : même graine, mêmes chiffres, quel que soit `--jobs`. La
 comparaison doit donc annoncer zéro cellule différente (les durées sont ignorées).
 
 ```bash
-python -m experiences.banc_cv --blocs banc --cellules "banc|monk1|*"     # quelques cellules
-python -m experiences.banc --seeds 3 --models v2d cart                   # le banc 50/50
+python -m experiments.cv_benchmark --blocks banc --cells "banc|monk1|*"     # quelques cellules
+python -m experiments.split_benchmark --seeds 3 --models v2d cart                   # le banc 50/50
 ```
 
 ### Ce qui ne se reproduit pas tel quel
@@ -132,12 +132,12 @@ python -m experiences.banc --seeds 3 --models v2d cart                   # le ba
 - **Tableaux 7 et 8 : avec élagage.** Leurs légendes disent « sans élagage », mais leurs
   chiffres (0,969 pour la configuration retenue) sont ceux du modèle **élagué** ; sans élagage
   la même configuration donne 0,931, qui est la première ligne du tableau 6.
-  `tableaux_annexes.py` reproduit ce qui a été mesuré : le tableau 6 sans élagage, les tableaux
+  `appendix_tables.py` reproduit ce qui a été mesuré : le tableau 6 sans élagage, les tableaux
   7 et 8 avec.
 - **Tableaux 6 et 7 : des lignes qui diffèrent au recalcul.** Les entraînements de comparaison
-  ont été reconstruits après coup (`experiences/variantes.py`), les scripts d'origine n'étant
+  ont été reconstruits après coup (`experiments/variants.py`), les scripts d'origine n'étant
   plus dans le dépôt. Moyenne sur les cinq jeux, recalcul contre mémoire
-  (`resultats/TABLEAUX_ANNEXES.md`) :
+  (`results/APPENDIX_TABLES.md`) :
 
   | tableau | ligne | recalcul | mémoire |
   |---|---|---|---|
@@ -152,11 +152,11 @@ python -m experiences.banc --seeds 3 --models v2d cart                   # le ba
   Le classement du tableau 6 est le même. Dans le tableau 7, la cible « demandes de la couche
   suivante » fait jeu égal avec `y` au recalcul, alors que le mémoire lui donne un point de moins.
 - **§6.2 et §6.3** (497 équations sur 500 non satisfaites ; expérience du réseau générateur) :
-  les scripts de ces deux mesures ne sont plus dans le dépôt. Le bloc `coherence` de `banc_cv`
+  les scripts de ces deux mesures ne sont plus dans le dépôt. Le bloc `coherence` de `cv_benchmark`
   mesure la même incohérence du système de tête, en validation croisée.
 - **§6.4.** `diagnostic_v2.py` rejoue l'expérience aux tailles 5×3, 20×6, 50×12 et 100×20, pas à
   la taille 50×34 citée dans le texte. La conclusion est la même à toutes les tailles.
-- **`figures/fig1_perte_paliers.pdf`, `figures/fig2_bcw_distributions.pdf`, `figures/legendes.md`
+- **`figures/fig1_loss_plateaus.pdf`, `figures/fig2_bcw_distributions.pdf`, `figures/captions.md`
   et `data/descriptives/`** : conservés tels quels, sans script pour les refaire. Ils viennent de
   `descriptives.py`, retiré (voir plus bas), et décrivent un état antérieur du projet : ils ne
   figurent pas dans le mémoire. La figure 1 repose sur `V2Simple`, lui aussi retiré ;
@@ -167,7 +167,7 @@ python -m experiences.banc --seeds 3 --models v2d cart                   # le ba
 ## Tests
 
 ```bash
-python -m tests.test_rapide
+python -m tests.test_quick
 ```
 
 Une dizaine de secondes : les identités de l'algèbre, Sanchez et Chebyshev sur des systèmes
@@ -183,9 +183,9 @@ ligne. Les éléments suivants ont existé et ne sont donc pas dans ce dépôt :
 - `fproj`, `GodelNet`, `PeirceDenseNet`, `ResolutionDNF`, l'étude du neurone seul ;
 - les scripts de piste (`piste_*.py`), `descriptives.py` ;
 - Sugeno, `V2Simple`, `DirectSolveNet`, `necessite_v2.py`, `preuves_v2.py`, l'ancienne
-  disposition à plat (`benchmark.py`, `banc_cv.py` d'un seul tenant) ;
-- la première version de la figure 2 (`figures/fig_reparation.pdf`), remplacée par
-  `fig_reparation_monk2.pdf`.
+  disposition à plat (`benchmark.py`, `cv_benchmark.py` d'un seul tenant) ;
+- la première version de la figure 2 (`figures/fig_repair.pdf`), remplacée par
+  `fig_repair_monk2.pdf`.
 
 ## Licence
 

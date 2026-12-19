@@ -1,6 +1,6 @@
 """Two replayable demonstrations of why the published V2 network fails.
 
-    python -m experiences.diagnostic_v2 --sections B
+    python -m experiments.diagnostic_v2 --sections B
 
     B  the aggregator: a convex mix of solutions is not a solution (minimal counter-example,
        then success counts on systems that are consistent by construction)
@@ -14,11 +14,11 @@ import numpy as np
 from common.data import train_val_split
 from common.fuzzy import chebyshev, impl, literals, mmp_batch
 from common.network_v2 import V2Net
-from experiences.jeux import DATASETS, score
+from experiments.datasets import DATASETS, score
 from models.v2.credit_delta import V2Delta
 
 TOL = 1e-9
-JEUX = ["xnor", "monk1", "ttt"]
+DATASET_KEYS = ["xnor", "monk1", "ttt"]
 
 
 # Section B: the aggregator
@@ -29,19 +29,19 @@ def section_b():
     G = np.array([[1.0, 1.0]])
     y = np.array([0.6])
     b1, b2 = np.array([0.6, 0.0]), np.array([0.0, 0.6])
-    moy = 0.5 * (b1 + b2)
+    mid_b = 0.5 * (b1 + b2)
 
-    def sortie(b):
+    def output(b):
         return float(mmp_batch(b[None, :], G).ravel()[0])
 
     print("Système à UNE équation et DEUX inconnues :   `max( min(b₁,1) , min(b₂,1) ) = 0.6`")
     print("c'est-à-dire simplement   `max(b₁, b₂) = 0.6`.\n")
     print("| `b` | `max(b₁,b₂)` | cible | solution ? |")
     print("|---|---|---|---|")
-    for lib, b in (("b¹ = (0.6, 0.0)", b1), ("b² = (0.0, 0.6)", b2),
-                   ("**(b¹+b²)/2 = (0.3, 0.3)**", moy)):
-        s = sortie(b)
-        print(f"| {lib} | {s:.1f} | {y[0]:.1f} | {'OUI' if abs(s - y[0]) < 1e-12 else '**NON**'} |")
+    for caption, b in (("b¹ = (0.6, 0.0)", b1), ("b² = (0.0, 0.6)", b2),
+                   ("**(b¹+b²)/2 = (0.3, 0.3)**", mid_b)):
+        s = output(b)
+        print(f"| {caption} | {s:.1f} | {y[0]:.1f} | {'OUI' if abs(s - y[0]) < 1e-12 else '**NON**'} |")
     print("\n**Deux solutions exactes dont la moyenne n'en est pas une.** L'ensemble des solutions")
     print("d'un système max-min n'est donc PAS CONVEXE — c'est une réunion de faces, pas un convexe.")
     print("Toute règle de mise à jour par combinaison convexe est par conséquent sans fondement :")
@@ -57,8 +57,8 @@ def section_b():
     print("Le premier terme est juste, le second remplace un `min` par une moyenne mobile.")
 
     print("\n## B3. Vérification statistique, sur des systèmes COHÉRENTS PAR CONSTRUCTION\n")
-    print("Protocole, pour chaque système : on tire `Γ ~ U[0,1]^(N×W)` et une solution `b_vrai ~ U[0,1]^W`,")
-    print("puis on POSE `y := Γ ∘ b_vrai`. Le système admet donc au moins une solution, par construction —")
+    print("Protocole, pour chaque système : on tire `Γ ~ U[0,1]^(N×W)` et une solution `true_b ~ U[0,1]^W`,")
+    print("puis on POSE `y := Γ ∘ true_b`. Le système admet donc au moins une solution, par construction —")
     print("aucun échec ne peut être imputé à une incohérence. On calcule ensuite la plus grande solution")
     print("de chaque ÉQUATION prise seule, `S_n = impl(Γ_n, y_n)`, puis on les agrège, et on teste si le")
     print("résultat vérifie les `N` équations à `1e-9` près.\n")
@@ -67,8 +67,8 @@ def section_b():
     for N, W in ((5, 3), (20, 6), (50, 12), (100, 20)):
         rng = np.random.default_rng(0)
         ok = {k: 0 for k in ("min", "moy", "med", "max", "v2")}
-        n_essais = 300
-        for _ in range(n_essais):
+        n_trials = 300
+        for _ in range(n_trials):
             G = rng.random((N, W))
             y = mmp_batch(rng.random(W)[None, :], G).ravel()
             S = impl(G, y[:, None])
@@ -81,8 +81,8 @@ def section_b():
             for k, c in cands.items():
                 if np.abs(mmp_batch(c[None, :], G).ravel() - y).max() <= 1e-9:
                     ok[k] += 1
-        print(f"| {N} × {W} | **{ok['min']}/{n_essais}** | {ok['moy']}/{n_essais} | "
-              f"{ok['med']}/{n_essais} | {ok['max']}/{n_essais} | **{ok['v2']}/{n_essais}** |")
+        print(f"| {N} × {W} | **{ok['min']}/{n_trials}** | {ok['moy']}/{n_trials} | "
+              f"{ok['med']}/{n_trials} | {ok['max']}/{n_trials} | **{ok['v2']}/{n_trials}** |")
     print("\nLe `min` résout **tous** les systèmes, à toute taille — c'est le théorème, et cette ligne")
     print("sert surtout de contrôle que le protocole est correct. Les autres agrégations n'en résolvent")
     print("**aucun dès `20×6`**. Sur les tout petits systèmes (`5×3`) elles en attrapent 1 à 6 sur 300 :")
@@ -92,7 +92,7 @@ def section_b():
 
 
 # Section A: the credit
-def _cibles_recues(key, W=32, seed=0):
+def _received_targets(key, W=32, seed=0):
     """Count the distinct targets that the `W` hidden neurons receive for one example, read from
     the unmodified backward pass of `V2Net`.
 
@@ -102,19 +102,19 @@ def _cibles_recues(key, W=32, seed=0):
     Xt, yt, _, _ = train_val_split(L, np.asarray(ytr, float))
     net = V2Net([L.shape[1], W, 1], seed=seed)
     net.b = [np.zeros(W), np.ones(1)]
-    distinctes, egales_a_y = [], 0
+    distinct, equal_to_y = [], 0
     for x, y0 in zip(Xt, yt):
         acts = net.forward(x)
         t = np.array([y0])
         for k in reversed(range(net.n_layers)):
             if k == 0:
-                distinctes.append(len(np.unique(np.round(t, 9))))
-                egales_a_y += int(np.isclose(t, y0).sum())
+                distinct.append(len(np.unique(np.round(t, 9))))
+                equal_to_y += int(np.isclose(t, y0).sum())
             t = net.backward_layer(k, acts[k], t, 1e-9, 0.05, 1e-2)
-    return int(np.median(distinctes)), egales_a_y / (len(Xt) * W)
+    return int(np.median(distinct)), equal_to_y / (len(Xt) * W)
 
 
-def _couvrir(L, y, W, mode, seed=0):
+def _cover(L, y, W, mode, seed=0):
     """One AND layer learned by the meet; `mode` sets which unit answers for which positive.
 
     `uniforme`        every unit absorbs every positive (common target, the V2 case)
@@ -130,7 +130,7 @@ def _couvrir(L, y, W, mode, seed=0):
     fid = np.zeros(W, bool)
     n_seeded = 0
 
-    def poser(i, a):
+    def assign(i, a):
         A[i] = a
         U[:, i] = 1.0 - np.minimum(a, L).max(axis=1)
         fid[i] = bool((U[:, i] <= y + TOL).all())
@@ -139,25 +139,25 @@ def _couvrir(L, y, W, mode, seed=0):
         if y[n] <= TOL:
             break
         loc = impl(L[n], 1.0 - y[n])
-        if mode == "uniforme":
+        if mode == "uniform":
             for i in range(W):
-                poser(i, np.minimum(A[i], loc))
+                assign(i, np.minimum(A[i], loc))
         elif mode == "aleatoire":
             i = int(rng.integers(W))
-            poser(i, np.minimum(A[i], loc))
+            assign(i, np.minimum(A[i], loc))
         else:
             u = U[n, :n_seeded]
             if n_seeded and (fid[:n_seeded] & (u >= y[n] - TOL)).any():
                 continue
-            place = -1
+            slot = -1
             for i in np.argsort(-u, kind="stable"):
                 trial = np.minimum(A[i], loc)
                 if (1.0 - np.minimum(trial, L).max(axis=1) <= y + TOL).all():
-                    place = int(i)
-                    poser(i, trial)
+                    slot = int(i)
+                    assign(i, trial)
                     break
-            if place < 0 and n_seeded < W and loc.max() > 1.0 - y[n] + TOL:
-                poser(n_seeded, loc)
+            if slot < 0 and n_seeded < W and loc.max() > 1.0 - y[n] + TOL:
+                assign(n_seeded, loc)
                 n_seeded += 1
     return A, U
 
@@ -170,9 +170,9 @@ def section_a(seeds):
     print("neurones, et on lit la cible que chacun reçoit pour un même exemple.\n")
     print("| jeu | cibles DISTINCTES pour 32 neurones (médiane) | part des cibles égales à `y` |")
     print("|---|---|---|")
-    for k in JEUX:
-        d, part = _cibles_recues(k)
-        print(f"| {DATASETS[k][0]} | **{d} / 32** | **{100*part:.0f} %** |")
+    for k in DATASET_KEYS:
+        d, share = _received_targets(k)
+        print(f"| {DATASETS[k][0]} | **{d} / 32** | **{100*share:.0f} %** |")
     print("\nÀ lire précisément, et sans généraliser au-delà de la mesure :")
     print("* sur **MONK-1 et TTT**, les 32 neurones reçoivent **une seule et même valeur** de cible.")
     print("  La passe arrière ne dit littéralement à personne de quoi il est responsable.")
@@ -190,12 +190,12 @@ def section_a(seeds):
     print("Vérification, `W = 32` :\n")
     print("| jeu | unités DISTINCTES sous cible commune | sous responsabilité |")
     print("|---|---|---|")
-    for k in JEUX:
+    for k in DATASET_KEYS:
         Xtr, ytr, _, _ = DATASETS[k][1](0)
         L = literals(np.asarray(Xtr, float))
         yv = np.asarray(ytr, float).ravel()
-        Au, _ = _couvrir(L, yv, 32, "uniforme")
-        Ar, _ = _couvrir(L, yv, 32, "responsabilite")
+        Au, _ = _cover(L, yv, 32, "uniform")
+        Ar, _ = _cover(L, yv, 32, "responsabilite")
         print(f"| {DATASETS[k][0]} | **{len(np.unique(np.round(Au, 9), axis=0))} / 32** | "
               f"{len(np.unique(np.round(Ar, 9), axis=0))} / 32 |")
 
@@ -203,25 +203,25 @@ def section_a(seeds):
     print("Tout est tenu FIXE — architecture `[2n, 32, 1]`, `b = (0,1)`, littéraux, agrégation par le")
     print("meet, tête de Chebyshev, une seule passe. **Seule change la règle qui attribue les exemples.**")
     print("La troisième ligne est le contrôle qui compte : répartir au hasard, ce n'est pas répartir.\n")
-    print("| règle d'attribution | " + " | ".join(DATASETS[k][0] for k in JEUX) + " |")
-    print("|" + "---|" * (len(JEUX) + 1))
-    for lib, mode in (("cible commune à toutes les unités (V2)", "uniforme"),
+    print("| règle d'attribution | " + " | ".join(DATASETS[k][0] for k in DATASET_KEYS) + " |")
+    print("|" + "---|" * (len(DATASET_KEYS) + 1))
+    for caption, mode in (("cible commune à toutes les unités (V2)", "uniform"),
                       ("attribution ALÉATOIRE (contrôle)", "aleatoire"),
                       ("**responsabilité** (1re unité fidèle)", "responsabilite")):
         cells = []
-        for k in JEUX:
+        for k in DATASET_KEYS:
             _, loader, task, _ = DATASETS[k]
             v = []
             for s in range(seeds):
                 Xtr, ytr, Xte, yte = loader(s)
                 L = literals(np.asarray(Xtr, float))
                 yv = np.asarray(ytr, float).ravel()
-                A, U = _couvrir(L, yv, 32, mode, seed=s)
+                A, U = _cover(L, yv, 32, mode, seed=s)
                 Bh = chebyshev(U, yv)
                 m = V2Delta([A], Bh)        # one AND layer and an OR head: same forward pass
                 v.append(score(task, yte, m.predict_proba(Xte)))
             cells.append(f"{np.median(v):+.3f}")
-        print(f"| {lib} | " + " | ".join(cells) + " |", flush=True)
+        print(f"| {caption} | " + " | ".join(cells) + " |", flush=True)
     print("\nLa capacité n'est pas en cause : c'est la MÊME architecture, le MÊME neurone et le MÊME")
     print("agrégateur sur les trois lignes. Seule l'attribution des exemples change, et elle fait tout")
     print("l'écart. L'attribution aléatoire montre en outre qu'il ne suffit pas de répartir : il faut")

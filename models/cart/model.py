@@ -95,7 +95,7 @@ class CARTBaseline(FuzzyModel):
             if left == -1:
                 value = t.value[node].ravel()
                 score = float(value[-1]) if self.task != "regression" else float(value[0])
-                out.append((" ET ".join(conds) or "(vrai)", score, int(t.n_node_samples[node])))
+                out.append((" AND ".join(conds) or "(true)", score, int(t.n_node_samples[node])))
                 return
             name, thr = names[t.feature[node]], t.threshold[node]
             walk(left, conds + [f"{name}<={thr:.3g}"])

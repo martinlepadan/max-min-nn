@@ -1,8 +1,8 @@
 # V2-credit: `Δ` credit, with `y` at every layer
 
-> **Note (December 2026).** Design note written during the internship, left as it was. The paths it cites predate the restructuring of the repository: `benchmark.py` became `experiences/banc.py`, `banc_cv.py` became `experiences/banc_cv.py`, `piste_profondeur.py` became `experiences/interrupteur.py`. Its figures use a 50/50 split; those of the report, in cross-validation, are in `resultats/BANC_CV.md`.
+> **Note (December 2026).** Design note written during the internship, left as it was. The paths it cites predate the restructuring of the repository: `benchmark.py` became `experiments/split_benchmark.py`, `cv_benchmark.py` became `experiments/cv_benchmark.py`, `piste_profondeur.py` became `experiments/free_switch.py`. Its figures use a 50/50 split; those of the report, in cross-validation, are in `results/CV_BENCHMARK.md`.
 
-This document is a record. `md/RESEAU_FINAL.md` now describes only the scheme that was kept;
+This document is a record. `md/FINAL_NETWORK.md` now describes only the scheme that was kept;
 everything that was tried around it is here: the variants on where `y` enters, the ablations of the
 per-unit rule, and the independent trainings that serve as controls.
 
@@ -24,7 +24,7 @@ then: pruning
 `cost(n, i) = max_m ( u_cand(m) − y_m )⁺` where `cand = min(A_i, impl(ℓ_n, 1−y_n))`: the excess
 that unit `i` would have if it absorbed `n`. This excess is the Chebyshev `Δ` of the augmented
 cluster, except that it is evaluated at `Δ = 0`. We have `E(0) ≥ Δ*` and `E(0) = 0 ⟺ Δ* = 0`, so
-it is an upper bound and it vanishes in the right place. Full derivation: `md/RESEAU_FINAL.md` §3.
+it is an upper bound and it vanishes in the right place. Full derivation: `md/FINAL_NETWORK.md` §3.
 
 **Every layer is trained against the same `y`.** This is the point this document questions.
 

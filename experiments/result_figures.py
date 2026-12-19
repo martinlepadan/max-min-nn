@@ -1,11 +1,11 @@
 """Figures drawn from the results store, without recomputing anything.
 
-    python -m experiences.result_figures                      # every figure that has its data
-    python -m experiences.result_figures --figures models pruning
+    python -m experiments.result_figures                      # every figure that has its data
+    python -m experiments.result_figures --figures models pruning
 
-    models    fig_models.pdf    the four models on the five datasets of the report
-    pruning   fig_pruning.pdf   units, literals and score before and after pruning
-    real      fig_real.pdf      V2-Delta against CART on the six real datasets
+    models    fig_results_models.pdf    the four models on the five datasets of the report
+    pruning   fig_results_pruning.pdf   units, literals and score before and after pruning
+    real      fig_results_real.pdf      V2-Delta against CART on the six real datasets
 
 A figure whose cells are missing from the store is skipped.
 """
@@ -17,8 +17,8 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
-from experiences.modeles import MODELS
-from experiences.protocole import JEUX, JEUX_REELS, NOMS, Magasin, brut
+from experiments.compared_models import MODELS
+from experiments.protocol import DATASET_KEYS, REAL_BLOCK_DATASETS, DATASET_NAMES, Store, raw_dataset
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -72,12 +72,12 @@ def _comparison(store, block, datasets, models, title):
     fig, axes = plt.subplots(1, len(datasets), figsize=(1.6 * len(datasets) + 0.9, 0.3 * len(models) + 0.95),
                              sharey=True)
     for ax, dataset in zip(axes, datasets):
-        task = brut(dataset)[2]
+        task = raw_dataset(dataset)[2]
         rows = [(MODELS[m][0], cells[dataset, m]["scores"], BLUE if m == "v2d" else GREY)
                 for m in models]
         _seed_rows(ax, rows)
         _style(ax)
-        ax.set_title(NOMS[dataset], color=TEXT)
+        ax.set_title(DATASET_NAMES[dataset], color=TEXT)
         ax.set_xlabel("R2" if task == "regression" else "accuracy")
         low = min(min(scores) for _, scores, _ in rows)
         ax.set_xlim(low - 0.08 * (1.0 - low) - 0.01, 1.0 + 0.04 * (1.0 - low) + 0.005)
@@ -88,13 +88,13 @@ def _comparison(store, block, datasets, models, title):
 
 
 def figure_models(store):
-    return _comparison(store, "banc", JEUX, ["v2d", "cart", "v1", "v2"],
+    return _comparison(store, "benchmark", DATASET_KEYS, ["v2d", "cart", "v1", "v2"],
                        "Out-of-fold score per seed (dots) and median (tick), "
                        "5-fold cross-validation, 5 seeds")
 
 
 def figure_real(store):
-    return _comparison(store, "real", JEUX_REELS, ["v2d", "cart", "cartcv"],
+    return _comparison(store, "real", REAL_BLOCK_DATASETS, ["v2d", "cart", "cartcv"],
                        "Real datasets: out-of-fold accuracy per seed (dots) and median (tick)")
 
 
@@ -109,27 +109,27 @@ def _dumbbells(ax, datasets, before, after, fmt):
         ax.annotate(fmt.format(b), (b, y), xytext=(0, 5), textcoords="offset points",
                     ha="center", va="bottom", fontsize=6.5, color=TEXT)
     ax.set_yticks(range(len(datasets)))
-    ax.set_yticklabels([NOMS[d] for d in reversed(datasets)])
+    ax.set_yticklabels([DATASET_NAMES[d] for d in reversed(datasets)])
     ax.set_ylim(-0.6, len(datasets) - 0.3)
     _style(ax)
 
 
 def figure_pruning(store):
-    cells = {d: store.val(f"elagage|{d}") for d in JEUX}
+    cells = {d: store.val(f"pruning|{d}") for d in DATASET_KEYS}
     if not all(cells.values()):
         return None
-    mean = {key: {d: float(np.mean(cells[d][key])) for d in JEUX}
-            for key in ("u_avant", "u_apres", "l_avant", "l_apres")}
-    median = {key: {d: float(np.median(cells[d][key])) for d in JEUX}
-              for key in ("avant", "apres")}
+    mean = {key: {d: float(np.mean(cells[d][key])) for d in DATASET_KEYS}
+            for key in ("u_before", "u_after", "l_before", "l_after")}
+    median = {key: {d: float(np.median(cells[d][key])) for d in DATASET_KEYS}
+              for key in ("before", "after")}
     fig, axes = plt.subplots(1, 3, figsize=(7.4, 2.4), sharey=True)
-    _dumbbells(axes[0], JEUX, mean["u_avant"], mean["u_apres"], "{:.0f}")
+    _dumbbells(axes[0], DATASET_KEYS, mean["u_before"], mean["u_after"], "{:.0f}")
     axes[0].set_title("Units in the last AND layer", color=TEXT)
     axes[0].set_xlim(0, 34)
-    _dumbbells(axes[1], JEUX, mean["l_avant"], mean["l_apres"], "{:.1f}")
+    _dumbbells(axes[1], DATASET_KEYS, mean["l_before"], mean["l_after"], "{:.1f}")
     axes[1].set_title("Literals per clause", color=TEXT)
     axes[1].set_xlim(0, 100)
-    _dumbbells(axes[2], JEUX, median["avant"], median["apres"], "{:.3f}")
+    _dumbbells(axes[2], DATASET_KEYS, median["before"], median["after"], "{:.3f}")
     axes[2].set_title("Out-of-fold score", color=TEXT)
     axes[2].set_xlim(0.86, 1.01)
     handles = [plt.Line2D([], [], marker="o", linestyle="", markersize=5,
@@ -143,21 +143,21 @@ def figure_pruning(store):
     return fig
 
 
-FIGURES = {"models": ("fig_models.pdf", figure_models),
-           "pruning": ("fig_pruning.pdf", figure_pruning),
-           "real": ("fig_real.pdf", figure_real)}
+FIGURES = {"models": ("fig_results_models.pdf", figure_models),
+           "pruning": ("fig_results_pruning.pdf", figure_pruning),
+           "real": ("fig_results_real.pdf", figure_real)}
 
 
 def main():
     parser = argparse.ArgumentParser(description="Figures drawn from the results store.")
     parser.add_argument("--figures", nargs="+", default=list(FIGURES), choices=list(FIGURES))
-    parser.add_argument("--store", default=os.path.join(ROOT, "resultats", "banc_cv.json"))
+    parser.add_argument("--store", default=os.path.join(ROOT, "results", "cv_benchmark.json"))
     parser.add_argument("--prefix", default="s5f5",
                         help="key prefix of the run: s<seeds>f<folds> (default: s5f5)")
     parser.add_argument("--out", default=os.path.join(ROOT, "figures"), help="output directory")
     args = parser.parse_args()
 
-    store = Magasin(args.store, args.prefix)
+    store = Store(args.store, args.prefix)
     os.makedirs(args.out, exist_ok=True)
     for name in args.figures:
         filename, draw = FIGURES[name]

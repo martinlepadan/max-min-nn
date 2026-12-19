@@ -17,9 +17,9 @@ graphify-out/
 
 # Notes de travail : locales, sauf les trois documents de conception
 md/*
-!md/RESEAU_FINAL.md
+!md/FINAL_NETWORK.md
 !md/V2_CREDIT.md
-!md/ELAGAGE_ET_REGLES.md
+!md/PRUNING_AND_RULES.md
 
 # Journaux d'exécution
 *.log

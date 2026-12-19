@@ -1,8 +1,8 @@
 import numpy as np
 
 from common.fuzzy import equ, mmp, impl
-from common.inversion_equ import (cible_precedente_complete, cible_precedente_strauss,
-                                  cible_precedente_v3)
+from common.inversion_equ import (previous_target_complete, previous_target_strauss,
+                                  previous_target_v3)
 from common.network import BaseMaxMinNet
 
 
@@ -43,7 +43,7 @@ class V2Net(BaseMaxMinNet):
             self.masks = [self._fanin_mask(self.sizes[k + 1], self.sizes[k], self.fanin, rng)
                           for k in range(len(self.sizes) - 1)]
         elif self.decouple:
-            self.masks = [self._bloc_mask(self.sizes[k + 1], self.sizes[k], rng)
+            self.masks = [self._block_mask(self.sizes[k + 1], self.sizes[k], rng)
                           for k in range(len(self.sizes) - 1)]
         if self.masks is not None:
             self.A = [A * m for A, m in zip(self.A, self.masks)]
@@ -58,7 +58,7 @@ class V2Net(BaseMaxMinNet):
         return mask
 
     @staticmethod
-    def _bloc_mask(n_out, n_in, rng):
+    def _block_mask(n_out, n_in, rng):
         """Mask with disjoint blocks of inputs when n_out <= n_in, else one input per neuron,
         assigned in rotation."""
         mask = np.zeros((n_out, n_in))
@@ -78,10 +78,10 @@ class V2Net(BaseMaxMinNet):
         """Return the target of the previous layer, by the formula selected by `inversion`."""
         A, b = self.A[k], self.b[k]
         if self.inversion == "v3":
-            return cible_precedente_v3(A, b, t)
+            return previous_target_v3(A, b, t)
         if self.inversion == "strauss":
-            return cible_precedente_strauss(A, b, t)
-        return cible_precedente_complete(A, b, t, y0)
+            return previous_target_strauss(A, b, t)
+        return previous_target_complete(A, b, t, y0)
 
     def _step1_weights(self, k, x, t, lam_a, lam_b):
         """Step 1: solve `equ(mmp(a, x), b) = t` for fixed `x` and `t`, then move `A` and `b`

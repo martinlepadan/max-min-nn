@@ -1,6 +1,6 @@
 # Pruning and rule extraction
 
-> **Note (December 2026).** Design note written during the internship, left as it was. The paths it cites predate the restructuring of the repository: `benchmark.py` became `experiences/banc.py`, `banc_cv.py` became `experiences/banc_cv.py`, `piste_profondeur.py` became `experiences/interrupteur.py`. Its figures use a 50/50 split; those of the report, in cross-validation, are in `resultats/BANC_CV.md`.
+> **Note (December 2026).** Design note written during the internship, left as it was. The paths it cites predate the restructuring of the repository: `benchmark.py` became `experiments/split_benchmark.py`, `cv_benchmark.py` became `experiments/cv_benchmark.py`, `piste_profondeur.py` became `experiments/free_switch.py`. Its figures use a 50/50 split; those of the report, in cross-validation, are in `results/CV_BENCHMARK.md`.
 
 `models/v2/credit_delta.py` · `m.prune(X)` · `m.rules(alpha)` · `m.couverture(X, y)` · `m.fidelite_lecture(X)`
 

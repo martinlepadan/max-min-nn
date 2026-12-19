@@ -2,7 +2,7 @@
 
 Each loader takes a seed and returns `(Xtrain, ytrain, Xtest, ytest)`. The seed permutes the rows
 before the split; for XNOR, the only simulated dataset, it also draws the points.
-The cross-validation benchmark (`experiences/banc_cv.py`) reuses these loaders and joins the two
+The cross-validation benchmark (`experiments/cv_benchmark.py`) reuses these loaders and joins the two
 halves back into the full dataset.
 """
 import numpy as np

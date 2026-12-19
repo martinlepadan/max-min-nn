@@ -12,7 +12,7 @@ from common.network_v2 import V2Net
 from models.cart.model import CARTBaseline
 from models.v2.credit_delta import V2Delta
 
-V2_INVERSION = "complete"     # inversion formula used to train V2, set by `banc.py --inversion`
+V2_INVERSION = "complete"     # inversion formula used to train V2, set by `split_benchmark.py --inversion`
 
 
 def fit_v2d(Xtr, ytr, task, seed):

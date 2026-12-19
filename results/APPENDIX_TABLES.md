@@ -1,6 +1,6 @@
 # Les tableaux des annexes, protocole 50/50
 
-Produit par `experiences/tableaux_annexes.py`.
+Produit par `experiments/appendix_tables.py`.
 
 ## Tableau 6 — les régimes de l'interrupteur
 

@@ -5,7 +5,7 @@ Inverting the head `max_i min(B_i, u_i) = y` gives each unit a floor on the exam
 cluster and a ceiling on all examples. The greatest solution meets the floors; if it breaks a
 ceiling, the unit relaxes its targets by Delta when `Delta <= 1 - min y` allows it, otherwise
 it drops the blocking examples. An example goes to the units whose Delta it raises least.
-Details and proofs in md/RESEAU_FINAL.md.
+Details and proofs in md/FINAL_NETWORK.md.
 """
 import numpy as np
 
@@ -39,7 +39,7 @@ def clause_chebyshev(Vc, yc, V, y, dmax, iters=30):
     return best, hi
 
 
-def clause_reparation(Vc, yc, V, y, max_iter=64):
+def clause_repair(Vc, yc, V, y, max_iter=64):
     """Fit the clause of one unit on its cluster `(Vc, yc)` against all examples `(V, y)`.
     Return `(clause, Delta)`.
 
@@ -49,27 +49,27 @@ def clause_reparation(Vc, yc, V, y, max_iter=64):
     C = np.arange(len(yc))
     for _ in range(max_iter):
         A = greatest(Vc[C], 1.0 - yc[C])
-        exces = activation(A, V) - y
-        if exces.max() > TOL and len(C):
+        excess = activation(A, V) - y
+        if excess.max() > TOL and len(C):
             dmax = float(1.0 - yc[C].min())          # relaxing by Delta caps the unit at 1 - Delta
             if dmax > TOL:
                 a, d = clause_chebyshev(Vc[C], yc[C], V, y, dmax)
                 if a is not None:
                     return a, d
-        if exces.max() <= TOL:
+        if excess.max() <= TOL:
             return A, 0.0
-        n = int(np.argmax(exces))
-        besoin = 1.0 - y[n]
-        cand = np.where(V[n] >= besoin - TOL)[0]     # literals that can lower the unit to y[n] at n
+        n = int(np.argmax(excess))
+        needed = 1.0 - y[n]
+        cand = np.where(V[n] >= needed - TOL)[0]     # literals that can lower the unit to y[n] at n
         if len(cand) == 0:
             break
-        # blockers of j: cluster members that bring the upper bound of A_j below `besoin`
-        bloc = impl(Vc[np.ix_(C, cand)], (1.0 - yc[C])[:, None]) < besoin - TOL
-        nb = bloc.sum(axis=0)
+        # blockers of j: cluster members that bring the upper bound of A_j below `needed`
+        block = impl(Vc[np.ix_(C, cand)], (1.0 - yc[C])[:, None]) < needed - TOL
+        nb = block.sum(axis=0)
         j = int(np.argmin(nb))
         if nb[j] == 0 or nb[j] >= len(C):
             break
-        C = C[~bloc[:, j]]
+        C = C[~block[:, j]]
         if len(C) == 0:
             break
     if len(C) == 0:
@@ -78,38 +78,38 @@ def clause_reparation(Vc, yc, V, y, max_iter=64):
     return (a if a is not None else np.ones(V.shape[1])), d
 
 
-def _couche(V, y, W, epochs, K, rng, bloc=64, trace=None):
+def _layer(V, y, W, epochs, K, rng, block=64, trace=None):
     """One AND layer of `W` units trained by Delta credit against the target `y`, on the
     vocabulary `V`. Return `(A, U)`: the weights and the activations of the layer on `V`.
 
     `trace` is for figures only. If a dict is given, it receives the indices of the positive
-    examples (`pos`) and, for each epoch, the cost matrix (`couts`), the clusters (`grappes`)
-    and the weights (`poids`, preceded by the initial ones). The computation is unchanged."""
+    examples (`pos`) and, for each epoch, the cost matrix (`costs`), the clusters (`clusters`)
+    and the weights (`weights`, preceded by the initial ones). The computation is unchanged."""
     A = rng.random((W, V.shape[1]))
     pos = np.where(y > TOL)[0]
     P = len(pos)
     IMP = impl(V[pos], (1.0 - y[pos])[:, None])              # (P, d)
     if trace is not None:
-        trace.update(pos=pos, poids=[A.copy()], couts=[], grappes=[])
+        trace.update(pos=pos, weights=[A.copy()], costs=[], clusters=[])
 
     for _ in range(epochs):
-        cout = np.empty((P, W))                              # excess at Delta = 0, ranks units in place of Delta
+        cost = np.empty((P, W))                              # excess at Delta = 0, ranks units in place of Delta
         for i in range(W):
-            for s in range(0, P, bloc):
-                e = min(s + bloc, P)
+            for s in range(0, P, block):
+                e = min(s + block, P)
                 cand = np.minimum(A[i][None, :], IMP[s:e])
                 u = 1.0 - np.minimum(cand[:, None, :], V[None, :, :]).max(axis=2)
-                cout[s:e, i] = np.maximum(u - y[None, :], 0.0).max(axis=1)
-        gagnants = np.argsort(cout, axis=1)[:, :K]
-        grappes = []
+                cost[s:e, i] = np.maximum(u - y[None, :], 0.0).max(axis=1)
+        winners = np.argsort(cost, axis=1)[:, :K]
+        clusters = []
         for i in range(W):
-            mine = pos[(gagnants == i).any(axis=1)]
-            grappes.append(mine)
+            mine = pos[(winners == i).any(axis=1)]
+            clusters.append(mine)
             if len(mine):
-                A[i], _ = clause_reparation(V[mine], y[mine], V, y)
+                A[i], _ = clause_repair(V[mine], y[mine], V, y)
         if trace is not None:
-            trace["couts"].append(cout.copy())
-            trace["grappes"].append(grappes)
+            trace["couts"].append(cost.copy())
+            trace["grappes"].append(clusters)
             trace["poids"].append(A.copy())
     return A, equ(mmp_batch(A, V), 0.0)
 
@@ -124,20 +124,20 @@ class V2Delta(FuzzyModel):
     EPOCHS = 5
     K = 2                # number of units that receive the floor of each positive example
     PRUNE = True         # prune after fitting
-    CRITERE = "score"    # pruning criterion: "score" (md/ELAGAGE_ET_REGLES.md section 2.4) or "exact"
+    CRITERION = "score"    # pruning criterion: "score" (md/PRUNING_AND_RULES.md section 2.4) or "exact"
 
-    def __init__(self, couches, B, names=None):
-        self.couches, self.B, self.names = list(couches), B, names
+    def __init__(self, layers, B, names=None):
+        self.layers, self.B, self.names = list(layers), B, names
 
     @property
     def A(self):
         """Clauses of the last AND layer, one row per rule."""
-        return self.couches[-1]
+        return self.layers[-1]
 
     def _activations(self, X):
         L = literals(np.asarray(X, float), signed=True)
         V, U = L, None
-        for A in self.couches:
+        for A in self.layers:
             U = equ(mmp_batch(A, V), 0.0)                    # AND layer: equ(s, 0) = 1 - s
             V = np.hstack([L, U, 1.0 - U])                   # vocabulary of the next layer
         return U
@@ -155,15 +155,15 @@ class V2Delta(FuzzyModel):
         L = literals(np.asarray(X, float), signed=True)
         y = np.asarray(y, float).ravel()
         rng = np.random.default_rng(seed)
-        couches, V, U = [], L, None
+        layers, V, U = [], L, None
         for W in sizes:
-            A, U = _couche(V, y, W, E, K, rng)
-            couches.append(A)
+            A, U = _layer(V, y, W, E, K, rng)
+            layers.append(A)
             V = np.hstack([L, U, 1.0 - U])
-        m = cls(couches, chebyshev(U, y), names=literal_names(names, np.shape(X)[1], True))
-        return m.prune(X, y, critere=cls.CRITERE, rapide=False) if prune else m
+        m = cls(layers, chebyshev(U, y), names=literal_names(names, np.shape(X)[1], True))
+        return m.prune(X, y, criterion=cls.CRITERION, quick=False) if prune else m
 
-    def prune(self, X, y=None, eps=1e-9, critere="score", support_min=0, rapide=False):
+    def prune(self, X, y=None, eps=1e-9, criterion="score", support_min=0, quick=False):
         """Prune the network in place and return it. `(X, y)` must be training data.
 
         Four passes: drop the units whose `B` is zero, zero the weights (vetoes) whose removal
@@ -171,34 +171,34 @@ class V2Delta(FuzzyModel):
         With `support_min`, a fifth pass drops the rules that hold on fewer than `support_min`
         rows of `X`.
 
-        `critere="exact"`, or `y=None`: a removal is acceptable if the prediction on `X` moves
-        by at most `eps`. `critere="score"`: if the quality on `(X, y)` (accuracy, or R2 for a
-        continuous target) does not drop. `rapide=True` first removes, without a forward
+        `criterion="exact"`, or `y=None`: a removal is acceptable if the prediction on `X` moves
+        by at most `eps`. `criterion="score"`: if the quality on `(X, y)` (accuracy, or R2 for a
+        continuous target) does not drop. `quick=True` first removes, without a forward
         pass, the vetoes that never attain the max of their unit; their number is stored in
-        `n_gratuit`."""
+        `n_free`."""
         L = literals(np.asarray(X, float))
-        ref = self._sortie(L)
+        ref = self._output(L)
         yv = None if y is None else np.asarray(y, float).ravel()
 
         # R2 for a continuous target, accuracy otherwise: thresholding a continuous target at
         # 0.5 would measure the wrong objective.
-        continu = yv is not None and len(np.unique(np.round(yv, 6))) > 2
+        continuous = yv is not None and len(np.unique(np.round(yv, 6))) > 2
 
-        def qualite(p):
-            if continu:
+        def quality(p):
+            if continuous:
                 return 1.0 - np.sum((yv - p) ** 2) / max(np.sum((yv - yv.mean()) ** 2), 1e-12)
             return float(np.mean((p >= 0.5) == (yv >= 0.5)))
 
         def acceptable():
             """With "exact", the prediction stays within `eps` of the reference. With "score",
             the quality on `(X, y)` does not drop; needs `y`."""
-            p = self._sortie(L)
-            if critere == "exact" or yv is None:
+            p = self._output(L)
+            if criterion == "exact" or yv is None:
                 return np.abs(p - ref).max() <= eps
-            return qualite(p) >= qualite(ref) - eps
+            return quality(p) >= quality(ref) - eps
 
-        vivantes = np.where(self.B > TOL)[0]
-        self.couches[-1], self.B = self.couches[-1][vivantes], self.B[vivantes]
+        alive = np.where(self.B > TOL)[0]
+        self.layers[-1], self.B = self.layers[-1][alive], self.B[alive]
 
         # 2a. vetoes that never attain the max of their unit, removed without a forward pass.
         # `u_i` depends only on `max_j min(A_ij, v_j)`: a veto that stays strictly below that
@@ -206,181 +206,181 @@ class V2Delta(FuzzyModel):
         # once, because the max is still attained by a veto that is kept.
         # The test is "attains", not "strictly wins": two vetoes tied at the max are both
         # kept, since removing both would lower the max.
-        n_gratuit = 0
+        n_free = 0
         V = L
-        for A in self.couches if rapide else []:
+        for A in self.layers if quick else []:
             for i in range(len(A)):
                 S = np.minimum(A[i][None, :], V)
-                liant = (S >= S.max(axis=1, keepdims=True) - eps).any(axis=0)
-                mort = (A[i] > TOL) & ~liant
-                n_gratuit += int(mort.sum())
-                A[i, mort] = 0.0
+                binding = (S >= S.max(axis=1, keepdims=True) - eps).any(axis=0)
+                dead = (A[i] > TOL) & ~binding
+                n_free += int(dead.sum())
+                A[i, dead] = 0.0
             U = equ(mmp_batch(A, V), 0.0)
             V = np.hstack([L, U, 1.0 - U])
-        self.n_gratuit = n_gratuit
+        self.n_free = n_free
 
-        for A in self.couches:                              # 2b. remaining vetoes, one at a time
+        for A in self.layers:                              # 2b. remaining vetoes, one at a time
             for i in range(len(A)):
                 for j in np.argsort(-A[i]):
                     if A[i, j] <= TOL:
                         break
-                    sauve, A[i, j] = A[i, j], 0.0
+                    save, A[i, j] = A[i, j], 0.0
                     if not acceptable():
-                        A[i, j] = sauve
+                        A[i, j] = save
 
-        vus, garde = {}, []                                 # 3. identical clauses: keep one, with the max B
-        for i, ligne in enumerate(self.couches[-1]):
-            cle = tuple(np.round(ligne, 9))
-            if cle in vus:
-                self.B[vus[cle]] = max(self.B[vus[cle]], self.B[i])
+        seen, kept = {}, []                                 # 3. identical clauses: keep one, with the max B
+        for i, row in enumerate(self.layers[-1]):
+            key = tuple(np.round(row, 9))
+            if key in seen:
+                self.B[seen[key]] = max(self.B[seen[key]], self.B[i])
             else:
-                vus[cle] = len(garde)
-                garde.append(i)
-        self.couches[-1], self.B = self.couches[-1][garde], self.B[garde]
+                seen[key] = len(kept)
+                kept.append(i)
+        self.layers[-1], self.B = self.layers[-1][kept], self.B[kept]
 
-        ref = self._sortie(L)                               # 4. units no longer needed, smallest B first
-        garde = list(range(len(self.B)))
+        ref = self._output(L)                               # 4. units no longer needed, smallest B first
+        kept = list(range(len(self.B)))
         for i in sorted(range(len(self.B)), key=lambda t: self.B[t]):
-            essai = [t for t in garde if t != i]
-            if not essai:
+            trial = [t for t in kept if t != i]
+            if not trial:
                 break
-            sauve_c, sauve_b = self.couches[-1], self.B
-            self.couches[-1], self.B = sauve_c[essai], sauve_b[essai]
+            saved_c, saved_b = self.layers[-1], self.B
+            self.layers[-1], self.B = saved_c[trial], saved_b[trial]
             if acceptable():
-                garde = essai
-            self.couches[-1], self.B = sauve_c, sauve_b
-        self.couches[-1], self.B = self.couches[-1][garde], self.B[garde]
+                kept = trial
+            self.layers[-1], self.B = saved_c, saved_b
+        self.layers[-1], self.B = self.layers[-1][kept], self.B[kept]
 
         if support_min and yv is not None:              # 5. rules that hold on fewer than support_min rows
             L2 = literals(np.asarray(X, float))
-            couv = [int(self._eval(a, L2, 0.5).sum()) for _, a in self.lecture(0.5)]
-            ordre = np.argsort(-self.B)[:len(couv)]
-            garde = sorted(int(ordre[t]) for t, n in enumerate(couv) if n >= support_min)
-            if garde:
-                self.couches[-1], self.B = self.couches[-1][garde], self.B[garde]
+            cov = [int(self._eval(a, L2, 0.5).sum()) for _, a in self.read_rules(0.5)]
+            order = np.argsort(-self.B)[:len(cov)]
+            kept = sorted(int(order[t]) for t, n in enumerate(cov) if n >= support_min)
+            if kept:
+                self.layers[-1], self.B = self.layers[-1][kept], self.B[kept]
         return self
 
-    def _sortie(self, L):
+    def _output(self, L):
         V, U = L, None
-        for A in self.couches:
+        for A in self.layers:
             U = equ(mmp_batch(A, V), 0.0)
             V = np.hstack([L, U, 1.0 - U])
         return equ(mmp_batch(self.B[None, :], U), 1.0).ravel()
 
-    def _haut(self, k, m, a):
+    def _upper(self, k, m, a):
         """Condition `u_m >= a` of layer `k`, as an AND/OR tree over the input literals.
 
             u_m >= a  <=>  for all j with A_mj > 1 - a:  v_j <= 1 - a
 
         A conjunction. Depending on the column, `v_j <= 1 - a` is a test on an input literal
-        (`("bas", j)`), on `u_p <= 1 - a` (`_bas`), or on `1 - u_p <= 1 - a`, that is
-        `u_p >= a` (`_haut`). Return `("ET", [...])`."""
-        if k < 0 or m >= len(self.couches[k]):
-            return ("ET", [])
-        base, A, W = self.couches[0].shape[1], self.couches[k][m], self.W(k)
-        fils = []
+        (`("low", j)`), on `u_p <= 1 - a` (`_lower`), or on `1 - u_p <= 1 - a`, that is
+        `u_p >= a` (`_upper`). Return `("ET", [...])`."""
+        if k < 0 or m >= len(self.layers[k]):
+            return ("AND", [])
+        base, A, W = self.layers[0].shape[1], self.layers[k][m], self.W(k)
+        children = []
         for j in np.where(A > 1.0 - a)[0]:
             if j < base:
-                fils.append(("bas", int(j)))
+                children.append(("low", int(j)))
             elif (j - base) >= W:                       # column of 1 - u_p: requires u_p >= a
-                fils.append(self._haut(k - 1, (j - base) - W, a))
+                children.append(self._upper(k - 1, (j - base) - W, a))
             else:                                       # column of u_p: requires u_p <= 1 - a
-                fils.append(self._bas(k - 1, j - base, a))
-        return ("ET", fils)
+                children.append(self._lower(k - 1, j - base, a))
+        return ("AND", children)
 
-    def _bas(self, k, m, a):
-        """Condition `u_m <= 1 - a` of layer `k`, dual of `_haut`.
+    def _lower(self, k, m, a):
+        """Condition `u_m <= 1 - a` of layer `k`, dual of `_upper`.
 
             u_m <= 1 - a  <=>  there is j with A_mj >= a and v_j >= a
 
         A disjunction, with the comparison on `v_j` reversed. The thresholds `a` and `1 - a`
         coincide only at `a = 1/2`. Return `("OU", [...])`."""
-        if k < 0 or m >= len(self.couches[k]):
-            return ("OU", [])
-        base, A, W = self.couches[0].shape[1], self.couches[k][m], self.W(k)
-        fils = []
+        if k < 0 or m >= len(self.layers[k]):
+            return ("OR", [])
+        base, A, W = self.layers[0].shape[1], self.layers[k][m], self.W(k)
+        children = []
         for j in np.where(A >= a)[0]:
             if j < base:
-                fils.append(("haut", int(j)))
+                children.append(("high", int(j)))
             elif (j - base) >= W:                       # 1 - u_p >= a, that is u_p <= 1 - a
-                fils.append(self._bas(k - 1, (j - base) - W, a))
+                children.append(self._lower(k - 1, (j - base) - W, a))
             else:                                       # u_p >= a
-                fils.append(self._haut(k - 1, j - base, a))
-        return ("OU", fils)
+                children.append(self._upper(k - 1, j - base, a))
+        return ("OR", children)
 
-    def lecture(self, alpha=0.5):
+    def read_rules(self, alpha=0.5):
         """Alpha-cut: return `(B, tree)` for each rule of weight `B >= alpha`, by decreasing `B`.
 
         The prediction is `>= alpha` if and only if some unit with `B_i >= alpha` satisfies
         `u_i >= alpha`. That condition is an AND/OR tree over the input literals; it is exact,
         not an approximation."""
-        return [(float(self.B[i]), self._haut(len(self.couches) - 1, i, alpha))
+        return [(float(self.B[i]), self._upper(len(self.layers) - 1, i, alpha))
                 for i in np.argsort(-self.B) if self.B[i] >= alpha]
 
     @staticmethod
-    def _eval(noeud, L, a):
-        op = noeud[0]
-        if op == "bas":
-            return L[:, noeud[1]] <= 1.0 - a
-        if op == "haut":
-            return L[:, noeud[1]] >= a
-        fils = [V2Delta._eval(f, L, a) for f in noeud[1]]
-        if not fils:
-            return np.ones(len(L), bool) if op == "ET" else np.zeros(len(L), bool)
-        out = fils[0]
-        for f in fils[1:]:
-            out = (out & f) if op == "ET" else (out | f)
+    def _eval(node, L, a):
+        op = node[0]
+        if op == "low":
+            return L[:, node[1]] <= 1.0 - a
+        if op == "high":
+            return L[:, node[1]] >= a
+        children = [V2Delta._eval(f, L, a) for f in node[1]]
+        if not children:
+            return np.ones(len(L), bool) if op == "AND" else np.zeros(len(L), bool)
+        out = children[0]
+        for f in children[1:]:
+            out = (out & f) if op == "AND" else (out | f)
         return out
 
-    def evaluer_lecture(self, X, alpha=0.5):
+    def evaluate_rules(self, X, alpha=0.5):
         """Evaluate the extracted rules in crisp logic at level `alpha`: for each row of X, the
         largest `B` among the rules that hold, 0 if none holds."""
         L = literals(np.asarray(X, float))
         p = np.zeros(len(L))
-        for b, arbre in self.lecture(alpha):
-            p = np.maximum(p, np.where(self._eval(arbre, L, alpha), b, 0.0))
+        for b, tree in self.read_rules(alpha):
+            p = np.maximum(p, np.where(self._eval(tree, L, alpha), b, 0.0))
         return p
 
-    def fidelite_lecture(self, X, alpha=0.5):
+    def rule_fidelity(self, X, alpha=0.5):
         """Fidelity of the rule extraction: fraction of rows of X on which the extracted rules
         give the model's decision at level `alpha`. Must be 1.0, since the extraction is exact."""
-        lu = self.evaluer_lecture(X, alpha) >= alpha
-        return float(np.mean(lu == (self.predict_proba(X) >= alpha)))
+        read_out = self.evaluate_rules(X, alpha) >= alpha
+        return float(np.mean(read_out == (self.predict_proba(X) >= alpha)))
 
-    def couverture(self, X, y, alpha=0.5):
+    def coverage(self, X, y, alpha=0.5):
         """Return `(B, coverage, precision, text)` for each rule, by decreasing coverage.
         Coverage is the number of rows of X on which the rule holds, precision the mean of `y`
         on those rows."""
         L = literals(np.asarray(X, float))
         y = np.asarray(y, float).ravel()
         out = []
-        for b, arbre in self.lecture(alpha):
-            tient = self._eval(arbre, L, alpha)
-            n = int(tient.sum())
-            out.append((b, n, float(y[tient].mean()) if n else 0.0, self._texte(arbre)))
+        for b, tree in self.read_rules(alpha):
+            holds = self._eval(tree, L, alpha)
+            n = int(holds.sum())
+            out.append((b, n, float(y[holds].mean()) if n else 0.0, self._text(tree)))
         return sorted(out, key=lambda t: -t[1])
 
-    def _nom(self, j, sens):
+    def _name(self, j, side):
         n = self.names[j] if self.names and j < len(self.names) else f"x{j}"
-        if sens == "bas":                               # the literal must be low: name its negation
+        if side == "low":                               # the literal must be low: name its negation
             return n[1:] if n.startswith("¬") else f"¬{n}"
         return n
 
-    def _texte(self, noeud):
-        op = noeud[0]
-        if op in ("bas", "haut"):
-            return self._nom(noeud[1], op)
-        fils = [self._texte(f) for f in noeud[1] if f[0] in ("bas", "haut") or f[1]]
-        if not fils:
-            return "(toujours vrai)" if op == "ET" else "(jamais)"
-        if len(fils) == 1:
-            return fils[0]
-        lien = " ET " if op == "ET" else " OU "
-        return lien.join(f if " " not in f else f"({f})" for f in sorted(fils))
+    def _text(self, node):
+        op = node[0]
+        if op in ("low", "high"):
+            return self._name(node[1], op)
+        children = [self._text(f) for f in node[1] if f[0] in ("low", "high") or f[1]]
+        if not children:
+            return "(always true)" if op == "AND" else "(never)"
+        if len(children) == 1:
+            return children[0]
+        joiner = " AND " if op == "AND" else " OR "
+        return joiner.join(f if " " not in f else f"({f})" for f in sorted(children))
 
     def W(self, k):
         """Width of the layer that feeds layer `k` (0 for the first layer)."""
-        return (self.couches[k].shape[1] - self.couches[0].shape[1]) // 2
+        return (self.layers[k].shape[1] - self.layers[0].shape[1]) // 2
 
     def rules(self, top=None, alpha=0.5):
         """Return the learned rules as `(B, text)`, written on the input literals, by decreasing
@@ -389,5 +389,5 @@ class V2Delta(FuzzyModel):
         `alpha` selects the alpha-cut: at that level the model is a crisp formula that keeps
         the rules with `B >= alpha` and, in each, the vetoes with `A_ij > 1 - alpha`. The cuts
         are nested: a higher `alpha` gives fewer and stricter rules."""
-        out = [(b, self._texte(a)) for b, a in self.lecture(alpha)]
+        out = [(b, self._text(a)) for b, a in self.read_rules(alpha)]
         return out[:top] if top else out

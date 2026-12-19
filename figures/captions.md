@@ -7,7 +7,7 @@
 *Text to copy as is under each figure of the report. The figures are produced by
 `descriptives.py`; the `.pdf` files are vector graphics and should be preferred to the `.png`.*
 
-## Figure 1: `fig1_perte_paliers.pdf`
+## Figure 1: `fig1_loss_plateaus.pdf`
 
 **Figure 1. The loss of a max-min network is piecewise flat: the derivative is zero on 75% of the
 interval and the information is concentrated at the breakpoints.** Top panel: mean squared error

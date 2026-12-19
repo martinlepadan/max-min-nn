@@ -83,7 +83,7 @@ def load_dataset(name="MONKS", seed=0, return_names=False):
     return Xtr, Ytr, Xte, Yte
 
 
-LABELS = ["bas", "moyen", "élevé"]
+LABELS = ["low", "medium", "high"]
 
 
 def fuzzify_train_test(Xtr, Xte, feature_names):
@@ -98,10 +98,10 @@ def fuzzify_train_test(Xtr, Xte, feature_names):
         x = np.clip(X, lo, hi)
         left = max(p50 - p20, 1e-12)
         right = max(p80 - p50, 1e-12)
-        bas = np.clip((p50 - x) / left, 0.0, 1.0)
-        moyen = np.maximum(0.0, np.minimum((x - p20) / left, (p80 - x) / right))
-        eleve = np.clip((x - p50) / right, 0.0, 1.0)
-        return bas, moyen, eleve
+        low = np.clip((p50 - x) / left, 0.0, 1.0)
+        medium = np.maximum(0.0, np.minimum((x - p20) / left, (p80 - x) / right))
+        high = np.clip((x - p50) / right, 0.0, 1.0)
+        return low, medium, high
 
     cols_tr, cols_te, names = [], [], []
     for j, fname in enumerate(feature_names):

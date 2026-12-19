@@ -1,10 +1,10 @@
 """Benchmark on a 50/50 split: V2-Delta, the two networks of the papers, and CART.
 
-    python -m experiences.banc --seeds 3 --models v2d cart
+    python -m experiments.split_benchmark --seeds 3 --models v2d cart
 
 Median and standard deviation over the seeds. R2 in regression, accuracy in classification
 (and balanced accuracy on BCW). CART gets the raw features, not the fuzzy literals. This is the
-protocol of the appendices of the report; its body uses cross-validation (`banc_cv.py`).
+protocol of the appendices of the report; its body uses cross-validation (`cv_benchmark.py`).
 """
 import argparse
 import sys
@@ -14,9 +14,9 @@ import numpy as np
 
 from common.fuzzy import literal_names
 from common.metrics import balanced_acc
-from experiences import modeles
-from experiences.jeux import DATASETS, ORDER, RAW_LOADERS, raw_feature_names
-from experiences.modeles import MODEL_CHOICES, MODEL_ORDER, MODELS
+from experiments import compared_models
+from experiments.datasets import DATASETS, ORDER, RAW_LOADERS, raw_feature_names
+from experiments.compared_models import MODEL_CHOICES, MODEL_ORDER, MODELS
 from models.cart.model import CARTBaseline
 
 
@@ -36,7 +36,7 @@ def evaluate(model, Xte, yte, task):
 
 def run(dataset_keys, model_keys, n_seeds, out_path=None):
     lines = ["# Résultats — banc final", "",
-             f"Script : `experiences/banc.py` — {n_seeds} graines, split 50/50, médiane ± écart-type.",
+             f"Script : `experiments/banc.py` — {n_seeds} graines, split 50/50, médiane ± écart-type.",
              "Régression : R² sur la sortie continue. Classification : accuracy "
              "(balanced entre parenthèses sur BCW).",
              "Le réseau max-min tourne avec ses DÉFAUTS et rien d'autre — aucun argument par jeu.",
@@ -51,7 +51,7 @@ def run(dataset_keys, model_keys, n_seeds, out_path=None):
         t0 = time.time()
         scores = {m: [] for m in model_keys}
         bals = {m: [] for m in model_keys}
-        chrono = {m: [] for m in model_keys}      # fit time in seconds, one per seed
+        timing = {m: [] for m in model_keys}      # fit time in seconds, one per seed
         extra = {}
         tree_stats = {m: [] for m in model_keys}
         tree_rules = {}
@@ -68,7 +68,7 @@ def run(dataset_keys, model_keys, n_seeds, out_path=None):
                 try:
                     t_fit = time.perf_counter()
                     model = MODELS[m][1](Xa, ya, task, seed)
-                    chrono[m].append(time.perf_counter() - t_fit)
+                    timing[m].append(time.perf_counter() - t_fit)
                     s, b = evaluate(model, Xb, yb, task)
                 except Exception as exc:                  # a failing model must not stop the run
                     print(f"  !! {name}/{m}/graine {seed} : {type(exc).__name__}: {exc}", flush=True)
@@ -82,13 +82,13 @@ def run(dataset_keys, model_keys, n_seeds, out_path=None):
                 if m == "v2d" and seed == 0 and s is not None:
                     # raw names apply only if the model sees the same columns; on BCW it sees
                     # 27 fuzzified columns for 9 raw features
-                    noms = raw_feature_names(key, Xtr.shape[1])
-                    if len(noms) == Xtr.shape[1]:
-                        model.names = literal_names(noms, Xtr.shape[1], True)
-                    regles = model.rules(top=2)
-                    extra = dict(clauses=len(model.A), lits=float(np.mean(
-                        [(model.A[i] > 1e-9).sum() for i in range(len(model.A))])), rules=regles,
-                        modele=MODELS[m][0])
+                    names = raw_feature_names(key, Xtr.shape[1])
+                    if len(names) == Xtr.shape[1]:
+                        model.names = literal_names(names, Xtr.shape[1], True)
+                    rules = model.rules(top=2)
+                    extra = dict(clauses=len(model.A), literals=float(np.mean(
+                        [(model.A[i] > 1e-9).sum() for i in range(len(model.A))])), rules=rules,
+                        model=MODELS[m][0])
 
         metric = "R²" if task == "regression" else "acc"
         cells = []
@@ -99,12 +99,12 @@ def run(dataset_keys, model_keys, n_seeds, out_path=None):
             cells.append(cell)
         block = [f"| **{name}** | {metric} | " + " | ".join(cells) + " |",
                  f"| | *ajustement (s/graine)* | "
-                 + " | ".join(f"{np.median(chrono[m]):.2f}" if chrono[m] else "—"
+                 + " | ".join(f"{np.median(timing[m]):.2f}" if timing[m] else "—"
                               for m in model_keys) + " |"]
         if extra:
             pad = " |" * (len(model_keys) - 1)
             block.append(f"| | *{extra.get('modele', 'V2')}, graine 0* | {extra['clauses']} unités · "
-                         f"{extra['lits']:.2f} littéraux/unité |" + pad)
+                         f"{extra['literals']:.2f} littéraux/unité |" + pad)
             for b, rule in extra["rules"]:
                 block.append(f"| | *règle V2-Δ* | `{rule}` (B={b:.2f}) |" + pad)
         pad = " |" * (len(model_keys) - 1)
@@ -139,7 +139,7 @@ def main():
     parser.add_argument("--inversion", default="complete", choices=["v3", "strauss", "complete"],
                         help="inversion formula used to train V2 (default: complete)")
     args = parser.parse_args()
-    modeles.V2_INVERSION = args.inversion
+    compared_models.V2_INVERSION = args.inversion
     run(args.datasets, args.models, args.seeds, args.out)
     return 0
 
