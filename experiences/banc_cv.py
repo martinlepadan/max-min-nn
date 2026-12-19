@@ -1,4 +1,4 @@
-"""Cross-validation benchmark: every measurement of the report, in 14 blocks.
+"""Cross-validation benchmark: every measurement of the report, in 15 blocks.
 
     python -m experiences.banc_cv                                # all blocks
     python -m experiences.banc_cv --blocs banc apparie elagage   # selected blocks
@@ -29,7 +29,7 @@ from experiences import protocole
 from experiences.interrupteur import V2Profond
 from experiences.jeux import score
 from experiences.modeles import MODELS
-from experiences.protocole import (GRAINES_RAPIDE, JEUX, LOGIQUES, NOMS, Magasin, brut,
+from experiences.protocole import (GRAINES_RAPIDE, JEUX, JEUX_REELS, LOGIQUES, NOMS, Magasin, brut,
                                    cfg_graines, decoupe, fmt_p, m1, med, moyenne_jeux, par_unite,
                                    prepare, profondeurs, scores_par_graine, sequentiel,
                                    suffixe_graines, tableau, valeurs_axe, wilcoxon)
@@ -636,6 +636,40 @@ def ren_fuzz(cfg, mag):
                            "positifs non isolables", "règles × littéraux",
                            "plis gagnés vs défaut"], lignes)
 
+# Block 15: real (real datasets, against CART)
+
+MODELES_REELS = ["v2d", "cart", "cartcv"]
+
+def _c_real(cfg, jeu, m):
+    r = scores_par_graine(jeu, cfg, lambda ctx: _ajuste_modele(ctx, m), avec_bal=True)
+    return dict(scores=r["scores"], bal=r["bal"], plis=r["plis"],
+                temps=[float(e["t"]) for e in r["extras"]])
+
+def cel_real(cfg):
+    return [(f"real|{j}|{m}", f"{NOMS[j]} · {MODELS[m][0]}",
+             lambda cfg, j=j, m=m: _c_real(cfg, j, m))
+            for j in JEUX_REELS for m in MODELES_REELS]
+
+def ren_real(cfg, mag):
+    lignes, moyennes = [], {m: [] for m in MODELES_REELS}
+    for j in JEUX_REELS:
+        X, y, _, _ = brut(j)
+        cellules = []
+        for m in MODELES_REELS:
+            v = mag.val(f"real|{j}|{m}")
+            if not v:
+                cellules.append("…" if mag.erreur(f"real|{j}|{m}") is None else "**erreur**")
+                continue
+            cellules.append(f"{med(v['scores'])} ({m1(v['bal'])})")
+            moyennes[m].append(float(np.median(v["scores"])))
+        lignes.append([f"**{NOMS[j]}**", f"{len(y)} × {X.shape[1]}",
+                       f"{100 * float(np.mean(y)):.0f} %"] + cellules)
+    lignes.append(["**moyenne**", "", ""] + [f"**{np.mean(moyennes[m]):.3f}**" if
+                                             len(moyennes[m]) == len(JEUX_REELS) else "…"
+                                             for m in MODELES_REELS])
+    return tableau(["jeu", "lignes × variables", "positifs"]
+                   + [MODELS[m][0] for m in MODELES_REELS], lignes)
+
 # Block registry
 
 enregistre("banc", "Le banc", cel_banc, ren_banc,
@@ -696,6 +730,13 @@ enregistre("fuzzification", "Ce que la fuzzification coûte", cel_fuzz, ren_fuzz
            "seul. « Positifs non isolables » est la part des exemples positifs qu'aucune clause "
            "exacte ne sépare de tous les négatifs. La dernière colonne compare chaque encodage à "
            "l'encodage par défaut, pli par pli.")
+enregistre("real", "Six jeux de données réelles", cel_real, ren_real,
+           "V2-Δ sans aucun réglage par jeu, contre CART aux défauts de scikit-learn et CART dont "
+           "la profondeur est choisie par validation croisée sur le pli d'entraînement. Variables "
+           "numériques encodées en trois degrés (percentiles 20/50/80 du pli d'entraînement), "
+           "variables catégorielles en indicatrices ; CART reçoit les variables brutes. Taux de "
+           "bonne classification, médiane ± écart-type sur les graines, et entre parenthèses la "
+           "médiane du taux équilibré.")
 
 # Markdown rendering
 

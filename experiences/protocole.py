@@ -15,11 +15,14 @@ from sklearn.model_selection import KFold, StratifiedKFold
 from common.data import fetch_uci, fuzzify_train_test, load_dataset, make_xnor_dataset
 from common.metrics import balanced_acc
 from experiences.jeux import bcw_split, score
+from experiences.real_datasets import REAL_DATASETS, REAL_NAMES, encode_real, load_real
 
 TOL = 1e-9
 
 JEUX = ["xnor", "monk1", "monk2", "ttt", "bcw"]
-NOMS = {"xnor": "XNOR", "monk1": "MONK-1", "monk2": "MONK-2", "ttt": "TTT", "bcw": "BCW"}
+NOMS = {"xnor": "XNOR", "monk1": "MONK-1", "monk2": "MONK-2", "ttt": "TTT", "bcw": "BCW",
+        **REAL_NAMES}
+JEUX_REELS = ["bcw"] + REAL_DATASETS          # datasets of block `real`
 LOGIQUES = ["monk1", "monk2", "ttt"]          # datasets with a binary target and a known formula
 
 # Reduced grids used by `--rapide`.
@@ -81,6 +84,8 @@ def brut(cle):
     elif cle == "bcw":
         X, y = _concat(bcw_split(0))
         noms = list(fetch_uci(15).data.features.columns)
+    elif cle in REAL_DATASETS:
+        X, y, noms = load_real(cle)
     else:
         raise ValueError(f"jeu inconnu : {cle}")
     # more than 10 distinct values: continuous target, scored by R2; otherwise accuracy
@@ -95,6 +100,8 @@ def prepare(cle, Xa, Xb, noms):
     estimated on `Xa` and applied to `Xb`); the other datasets are returned unchanged."""
     if cle == "bcw":
         return fuzzify_train_test(Xa, Xb, noms)
+    if cle in REAL_DATASETS:
+        return encode_real(cle, Xa, Xb, noms)
     return Xa, Xb, list(noms)
 
 def decoupe(tache, y, graine, n_plis):
