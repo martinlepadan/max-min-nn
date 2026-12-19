@@ -95,8 +95,8 @@ each training fold. Accuracy, median ± std over 5 seeds, balanced accuracy in p
 On real data V2-Δ is behind CART. It is level with CART on Heart and Blood, a few points
 behind on BCW, German and Ionosphere, and far behind on Wine. On Blood its 0.762 is the share
 of the majority class: the balanced accuracy of 0.500 shows that it predicts "no donation"
-for everyone. The logic datasets above are where the model shines; noisy tabular data is
-where it still needs work.
+for everyone. The model does well on the logic datasets above. Noisy tabular data is where
+it still falls short.
 
 ![V2-Δ against CART on the six real datasets](figures/fig_results_real.png)
 
