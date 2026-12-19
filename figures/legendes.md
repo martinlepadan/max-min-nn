@@ -1,40 +1,39 @@
-# Légendes des figures
+# Figure captions
 
-> Note du 19 décembre 2026 — ces deux figures et ces légendes datent d'un état antérieur du
-> projet et ne figurent pas dans le mémoire. Le script qui les produisait, `descriptives.py`, a
-> été retiré ; le README dit où le retrouver.
+> Note of 19 December 2026: these two figures and their captions date from an earlier state of the
+> project and do not appear in the report. The script that produced them, `descriptives.py`, has
+> been removed; the README says where to find it.
 
-*Texte à recopier tel quel sous chaque figure du mémoire. Les figures sont produites par
-`descriptives.py` ; les fichiers `.pdf` sont vectoriels et doivent être préférés au `.png`.*
+*Text to copy as is under each figure of the report. The figures are produced by
+`descriptives.py`; the `.pdf` files are vector graphics and should be preferred to the `.png`.*
 
-## Figure 1 — `fig1_perte_paliers.pdf`
+## Figure 1: `fig1_perte_paliers.pdf`
 
-**Figure 1 — La perte d'un réseau max-min est plate par morceaux : la dérivée est nulle sur 75 % de
-l'intervalle et l'information est concentrée aux points de rupture.** Panneau supérieur : erreur
-quadratique moyenne en fonction de la certitude $B$ d'une unité du réseau V2 minimal ajusté sur le jeu V1,
-tous les autres paramètres étant gelés, mesurée sur 30 observations d'entraînement réelles. La courbe
-comporte 2 paliers rigoureusement constants (surlignés en gris), séparés par des points de rupture
-(traits verticaux) où elle cesse d'être dérivable. Elle n'est pas en escalier : elle est continue, et
-entre deux paliers elle est lisse — sur la plage où la clause remporte le maximum avec $B$ inférieur à
-son degré de satisfaction, la prédiction vaut $B$ et l'erreur vaut $(B-y)^2$, une parabole. Panneau
-inférieur : la raison des paliers — le nombre d'observations pour lesquelles la clause remporte le
-maximum de la tête. Une clause qui n'en remporte aucune n'influence pas la sortie, donc pas la perte.
-La clause tracée est celle dont le profil comporte le plus de paliers parmi les 31 clauses
-**candidates** de la tête : c'est donc le cas le plus **favorable** à une méthode de gradient. Sur l'ensemble des clauses,
-la dérivée est nulle sur 100 % de l'intervalle en médiane. Un gradient est donc nul presque
-partout, et là où il ne l'est pas il pointe vers un point de rupture plutôt que vers un point
-stationnaire : l'optimisation porte sur une **configuration discrète**, non sur une direction continue.
-C'est ce qui exclut la descente de gradient et justifie la résolution analytique retenue.
+**Figure 1. The loss of a max-min network is piecewise flat: the derivative is zero on 75% of the
+interval and the information is concentrated at the breakpoints.** Top panel: mean squared error
+as a function of the certainty $B$ of one unit of the minimal V2 network fitted on the V1 dataset,
+all other parameters being frozen, measured on 30 real training observations. The curve has 2
+strictly constant plateaus (highlighted in gray), separated by breakpoints (vertical lines) where
+it stops being differentiable. It is not a staircase: it is continuous, and between two plateaus
+it is smooth. On the range where the clause wins the maximum with $B$ below its degree of
+satisfaction, the prediction is $B$ and the error is $(B-y)^2$, a parabola. Bottom panel: the
+reason for the plateaus, which is the number of observations for which the clause wins the maximum
+of the head. A clause that wins none does not influence the output, and so does not influence the
+loss. The clause plotted is the one whose profile has the most plateaus among the 31 candidate
+clauses of the head: it is therefore the most favorable case for a gradient method. Over all the
+clauses, the derivative is zero on 100% of the interval at the median. A gradient is therefore zero
+almost everywhere, and where it is not, it points to a breakpoint rather than to a stationary
+point: the optimization is over a discrete configuration, not over a continuous direction. This is
+what rules out gradient descent and justifies the analytical resolution that was chosen.
 
-## Figure 2 — `fig2_bcw_distributions.pdf`
+## Figure 2: `fig2_bcw_distributions.pdf`
 
-**Figure 2 — Distributions des neuf variables de BCW selon la classe : les variables sont
-discriminantes, dissymétriques et riches en valeurs extrêmes.** Boîtes à moustaches (règle de Tukey :
-moustaches à 1,5 × écart interquartile, points au-delà tracés individuellement) des neuf variables
-cytologiques du jeu Breast Cancer Wisconsin, sur les 683 observations complètes, séparées entre tumeurs
-bénignes (n = 444, boîtes blanches) et malignes (n = 239, boîtes grisées). Toutes les variables sont
-mesurées sur la même échelle ordinale de 1 à 10. Les distributions bénignes sont fortement concentrées
-sur la valeur 1 — d'où le grand nombre de points extrêmes au sens de Tukey, qui sont ici des
-observations légitimes et non des erreurs de saisie —, tandis que les distributions malignes sont
-étalées sur toute l'échelle. Le recouvrement entre classes est faible pour l'uniformité de taille et de
-forme des cellules, et fort pour les mitoses.
+**Figure 2. Distributions of the nine BCW features by class: the features are discriminating,
+skewed and rich in extreme values.** Box plots (Tukey's rule: whiskers at 1.5 × interquartile
+range, points beyond plotted individually) of the nine cytological features of the Breast Cancer
+Wisconsin dataset, on the 683 complete observations, split between benign tumors (n = 444, white
+boxes) and malignant ones (n = 239, gray boxes). All features are measured on the same ordinal
+scale from 1 to 10. The benign distributions are strongly concentrated on the value 1, hence the
+large number of extreme points in Tukey's sense, which here are legitimate observations and not
+data-entry errors. The malignant distributions are spread over the whole scale. The overlap
+between classes is small for uniformity of cell size and shape, and large for mitoses.

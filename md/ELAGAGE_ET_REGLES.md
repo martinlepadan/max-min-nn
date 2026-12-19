@@ -1,20 +1,20 @@
-# Élagage et lecture des règles
+# Pruning and rule extraction
 
-> **Note (décembre 2026).** Document de conception rédigé pendant le stage, laissé tel quel. Les chemins qu'il cite datent d'avant la réorganisation du dépôt : `benchmark.py` est devenu `experiences/banc.py`, `banc_cv.py` → `experiences/banc_cv.py`, `piste_profondeur.py` → `experiences/interrupteur.py`. Ses chiffres sont en découpage 50/50 ; ceux du mémoire, en validation croisée, sont dans `resultats/BANC_CV.md`.
+> **Note (December 2026).** Design note written during the internship, left as it was. The paths it cites predate the restructuring of the repository: `benchmark.py` became `experiences/banc.py`, `banc_cv.py` became `experiences/banc_cv.py`, `piste_profondeur.py` became `experiences/interrupteur.py`. Its figures use a 50/50 split; those of the report, in cross-validation, are in `resultats/BANC_CV.md`.
 
 `models/v2/credit_delta.py` · `m.prune(X)` · `m.rules(alpha)` · `m.couverture(X, y)` · `m.fidelite_lecture(X)`
 
-Le modèle sort du meet avec des clauses de 12 à 46 littéraux, dont beaucoup renvoient à des unités
-de la couche cachée. Ce document décrit comment on passe de là à des règles courtes, exactes et
-vérifiées — et pourquoi chaque étape est nécessaire.
+The model comes out of the meet with clauses of 12 to 46 literals, many of which refer to units of
+the hidden layer. This document describes how we get from there to short, exact and verified
+rules, and why each step is necessary.
 
 ---
 
-## 1. Le point de départ, mesuré
+## 1. The starting point, measured
 
-Avant tout traitement, graine 0 :
+Before any processing, seed 0:
 
-| jeu | unités `B > 0` | clauses distinctes | littéraux/clause | doublons |
+| dataset | units with `B > 0` | distinct clauses | literals/clause | duplicates |
 |---|---|---|---|---|
 | XNOR | 32/32 | 16 | 11.3 | 16 |
 | MONK-1 | 8/32 | 7 | 13.6 | 1 |
@@ -22,271 +22,272 @@ Avant tout traitement, graine 0 :
 | TTT | 31/32 | 31 | 31.4 | 0 |
 | BCW | 32/32 | 22 | 42.6 | 10 |
 
-MONK-1 vaut `(a1=a2) OU (a5=1)` — **deux littéraux par terme**. On en produit 13.6, avec des
-doublons et des `¬u7 ET ¬u11 ET u2` illisibles. Il y a deux problèmes distincts : les clauses sont
-**trop longues** (élagage) et elles sont **écrites dans le mauvais vocabulaire** (lecture).
+MONK-1 is `(a1=a2) OR (a5=1)`, with **two literals per term**. We produce 13.6, with duplicates
+and unreadable terms such as `¬u7 ET ¬u11 ET u2`. There are two separate problems: the clauses are
+too long (pruning) and they are written in the wrong vocabulary (rule extraction).
 
 ---
 
-## 2. L'élagage — `m.prune(X)`
+## 2. Pruning: `m.prune(X)`
 
-Quatre passes, **un seul critère et il est conservateur** : *la prédiction sur le train ne doit pas
-changer*. Aucune décision n'est prise sur des données de test.
+Four passes, with a single criterion, and a conservative one: *the prediction on the training set
+must not change*. No decision is made on test data.
 
-1. **unités à `B = 0`** — elles ne peuvent jamais gagner le `max` de la tête ;
-2. **vétos inutiles** — l'essentiel du travail : 900 à 2300 littéraux retirés par modèle ;
-3. **clauses devenues identiques** — l'élagage fait converger des clauses au départ distinctes ;
-4. **unités devenues superflues**.
+1. **units with `B = 0`**: they can never win the `max` of the head;
+2. **useless vetoes**: most of the work, 900 to 2300 literals removed per model;
+3. **clauses that have become identical**: pruning makes clauses that were distinct at the start
+   converge;
+4. **units that have become superfluous**.
 
-10 graines :
+10 seeds:
 
-| jeu | unités | littéraux/clause | test avant | **test après** |
+| dataset | units | literals/clause | test before | **test after** |
 |---|---|---|---|---|
 | XNOR | 32 → **4** | 12.5 → **1.0** | 0.993 | 0.993 |
 | MONK-1 | 8 → **4** | 14.9 → **1.5** | 1.000 | 1.000 |
 | MONK-2 | 32 → **14** | 42.2 → **4.9** | 0.838 | **0.907** |
 | TTT | 30 → **8** | 32.9 → **2.0** | 0.935 | **0.993** |
 | BCW | 32 → **19** | 45.5 → **3.6** | 0.902 | **0.918** |
-| **moyenne** | | | **0.934** | **0.962** |
+| **mean** | | | **0.934** | **0.962** |
 
-**L'élagage fait gagner 0.028 en test alors qu'il ne regarde que le train.** Les vétos retirés
-étaient du surapprentissage : ils distinguaient des exemples d'entraînement sans porter de
-structure. C'est ce gain qui fait passer le modèle devant `V2Simple` (0.962 contre 0.941).
+**Pruning gains 0.028 on test although it only looks at the training set.** The removed vetoes
+were overfitting: they told training examples apart without carrying any structure. This gain is
+what puts the model ahead of `V2Simple` (0.962 against 0.941).
 
-Prix : l'ajustement est **deux fois plus long** (2 → 4 s sur MONK-1, 18 → 35 s sur TTT). Actif par
-défaut ; `prune=False` le désactive.
+The price: fitting takes twice as long (from 2 to 4 s on MONK-1, from 18 to 35 s on TTT). It is on
+by default; `prune=False` turns it off.
 
-### 2.1 Les deux critères, en clair
+### 2.1 The two criteria, in plain terms
 
-Les deux font la même chose : on enlève une exigence d'une règle et on demande *puis-je me le
-permettre ?* Toute la différence est dans le sens de cette question.
+Both do the same thing: we remove one requirement from a rule and ask *can I afford this?* The
+whole difference lies in what that question means.
 
-**`exact` — « je ne veux rien changer du tout ».** Il n'enlève une exigence que si le modèle rend
-**exactement les mêmes valeurs** qu'avant, sur chaque exemple d'entraînement. Un véto qui fait
-passer la sortie de 0.10 à 0.30 sur un seul exemple est gardé, même si la réponse ne change pas.
+**`exact`: "I do not want to change anything at all".** It removes a requirement only if the model
+returns exactly the same values as before, on every training example. A veto that moves the output
+from 0.10 to 0.30 on a single example is kept, even if the answer does not change.
 
-**`score train` — « je ne veux pas me tromper plus ».** Il laisse les valeurs bouger ; ce qui compte
-est le **nombre de bonnes réponses** sur l'entraînement. Si le retrait remue les chiffres sans faire
-une erreur de plus, on le fait.
+**`score train`: "I do not want to make more mistakes".** It lets the values move; what counts is
+the number of correct answers on the training set. If the removal shifts the figures without
+adding one more error, we do it.
 
-D'où le mordant très différent : la plupart des vétos font quelque chose, mais d'invisible — ils
-déplacent la sortie sans changer aucune réponse. Sur TTT, sur 120 retraits tirés au hasard,
-**7 seulement changent une réponse**. `exact` garde tout ce qui bouge un chiffre ; `score` ne refuse
-que ces 7.
+This is why the two bite so differently. Most vetoes do something, but something invisible: they
+move the output without changing any answer. On TTT, out of 120 removals drawn at random, **only 7 change
+an answer**. `exact` keeps everything that moves a figure; `score` refuses only those 7.
 
-### 2.2 La passe rapide — ce qui se démontre au lieu de se tester
+### 2.2 The fast pass: what can be proved instead of tested
 
-L'activation ne dépend **que du maximum** :
+The activation depends only on the maximum:
 
 ```
 u_i = 1 − max_j min(A_ij , ℓ_j)
 ```
 
-Chaque véto produit une force `min(A_ij, ℓ_j)` et seule la plus grande compte ; les autres sont
-dominées, donc invisibles. Un véto qui reste **partout sous le maximum** est donc retirable **sans
-aucun test** — c'est démontrable. Une matrice, un `min`, un `max` :
+Each veto produces a strength `min(A_ij, ℓ_j)` and only the largest one counts; the others are
+dominated, hence invisible. A veto that stays **below the maximum everywhere** can therefore be
+removed without any test, and this can be proved. One matrix, one `min`, one `max`:
 
 ```python
 S = np.minimum(A[i][None, :], V)
 liant = (S >= S.max(axis=1, keepdims=True) - eps).any(axis=0)
-A[i, (A[i] > 0) & ~liant] = 0            # tous d'un coup
+A[i, (A[i] > 0) & ~liant] = 0            # all at once
 ```
 
-Le retrait **groupé** est valide parce que, sur chaque exemple, le maximum reste atteint par un véto
-conservé : la propriété se compose.
+The **grouped** removal is valid because, on each example, the maximum is still attained by a veto
+that is kept: the property composes.
 
-> ⚠️ **L'erreur à ne pas faire.** Ma première version exigeait que le véto **gagne strictement** pour
-> être déclaré liant. Or deux vétos **à égalité** au maximum n'y gagnent ni l'un ni l'autre : je les
-> retirais tous les deux et le maximum s'effondrait. MONK-1 tombait à **0.509 avec une seule règle**.
-> *Un critère valide pour retirer un élément ne l'est pas pour en retirer un ensemble.*
+> **The mistake to avoid.** My first version required a veto to win strictly in order to be
+> declared binding. But when two vetoes are tied at the maximum, neither of them wins: I removed
+> both and the maximum collapsed. MONK-1 fell to 0.509 with a single rule.
+> *A criterion that is valid for removing one element is not valid for removing a set of them.*
 
-**Elle ne mord que sur du gradué**, et c'est structurel :
+**It only bites on graded data**, and this is structural:
 
-| jeu | vétos retirés gratuitement | gain de temps |
+| dataset | vetoes removed for free | speed-up |
 |---|---|---|
 | MONK-1 | 637 | **×3.2** |
 | BCW | 921 | ×1.4 |
 | MONK-2 | **0** | ×1.0 |
 | TTT | **0** | ×1.0 |
 
-Sur MONK-2 et TTT les littéraux sont du one-hot et les poids valent 0 ou 1 : `min(A_ij, ℓ_nj)` ne
-vaut que 0 ou 1, et tout véto à 1 **atteint** le max sur l'exemple où son littéral vaut 1. Aucun
-n'est jamais dominé.
+On MONK-2 and TTT the literals are one-hot and the weights are 0 or 1: `min(A_ij, ℓ_nj)` is only
+ever 0 or 1, and every veto at 1 attains the max on the example where its literal is 1. None is
+ever dominated.
 
-**Et la boucle reste nécessaire.** La passe rapide ne connaît que `u_i` ; or un véto peut changer
-`u_i` sans changer la **sortie du réseau**, parce que le `max` de la tête ou la couche suivante le
-masque. Ces vétos-là sont retirables et seule une passe avant complète le révèle. La passe rapide
-fait le travail évident gratuitement ; la boucle fait le travail non local, et celui-là est
-irréductible.
+**And the loop is still needed.** The fast pass only knows `u_i`. Yet a veto can change `u_i`
+without changing the output of the network, because the `max` of the head or the next layer masks
+it. Those vetoes can be removed, and only a full forward pass reveals it. The fast pass does the
+obvious work for free; the loop does the non-local work, and that part cannot be reduced.
 
-*(Effet de bord mesuré : sur BCW, partir d'une matrice déjà allégée mène le glouton — qui dépend de
-l'ordre — vers un autre optimum. Les deux préservent le train, ils diffèrent ailleurs.)*
+*(Measured side effect: on BCW, starting from a matrix that is already sparser leads the greedy
+procedure, which depends on the order, to another optimum. Both preserve the training set; they
+differ elsewhere.)*
 
-### 2.3 Pourquoi un élagage « gratuit sur le train » fait gagner en test
+### 2.3 Why a pruning that is "free on the training set" gains on test
 
-`exact` ne préserve le modèle **que sur les points d'entraînement**. Ailleurs, la fonction change —
-et c'est exactement là que le gain se produit :
+`exact` preserves the model **only on the training points**. Elsewhere the function changes, and
+that is exactly where the gain occurs:
 
-> Une règle avec moins d'exigences **s'applique à plus de cas**. Sur les données vues, rien ne bouge
-> par construction. Sur les données nouvelles, la règle plus générale attrape ce que la règle trop
-> pointue ratait.
+> A rule with fewer requirements applies to more cases. On the data seen, nothing moves, by
+> construction. On new data, the more general rule catches what the overly specific rule missed.
 
-Les vétos retirés ne servaient qu'à distinguer des exemples d'entraînement les uns des autres.
-C'est la définition du surapprentissage.
+The removed vetoes only served to tell training examples apart from one another. That is the
+definition of overfitting.
 
-### 2.4 Les variantes, mesurées (5 graines)
+### 2.4 The variants, measured (5 seeds)
 
-| variante | XNOR | MONK-1 | MONK-2 | TTT | BCW | **moy** | **règles** |
+| variant | XNOR | MONK-1 | MONK-2 | TTT | BCW | **mean** | **rules** |
 |---|---|---|---|---|---|---|---|
-| **`score train`** *(défaut)* | **.998** | 1.000 | .912 | .996 | **.936** | **.968** | **4** |
-| `exact`, sans passe rapide | .995 | 1.000 | .912 | .996 | .915 | .964 | 8 |
-| `exact` + passe rapide | .995 | 1.000 | .912 | .996 | .906 | .962 | 8 |
+| **`score train`** *(default)* | **.998** | 1.000 | .912 | .996 | **.936** | **.968** | **4** |
+| `exact`, without fast pass | .995 | 1.000 | .912 | .996 | .915 | .964 | 8 |
+| `exact` + fast pass | .995 | 1.000 | .912 | .996 | .906 | .962 | 8 |
 | `exact` + support ≥ 3 | .997 | 1.000 | .898 | .973 | .909 | .956 | 9 |
 | `exact` + support ≥ 10 | .997 | 1.000 | **.750** | .973 | .889 | .922 | 4 |
 
-**`score train` est meilleur partout et donne moitié moins de règles.** C'est le défaut.
+**`score train` is better everywhere and gives half as many rules.** It is the default.
 
-> ⚠️ Deux corrections successives sur cette ligne. (1) J'ai d'abord conclu qu'elle « n'apportait
-> rien », à partir du seul MONK-2. (2) Puis son critère s'est révélé **faux en régression** : il
-> seuillait à 0.5 même sur une cible continue, donc il mesurait le mauvais objectif sur XNOR. Corrigé
-> — R² en régression, exactitude en classification — XNOR passe de .996 à **.998** et la variante
-> devient la meilleure. La conclusion initiale était doublement fausse.
+> Warning: two successive corrections on this row. (1) I first concluded that it "brought
+> nothing", from MONK-2 alone. (2) Then its criterion turned out to be wrong in regression: it
+> thresholded at 0.5 even on a continuous target, so it measured the wrong objective on XNOR. Once
+> corrected (R² in regression, accuracy in classification), XNOR goes from .996 to **.998** and
+> the variant becomes the best. The initial conclusion was wrong twice over.
 
-**La passe rapide coûte .002**, entièrement sur BCW (.906 contre .915) : en allégeant la matrice avant
-le glouton, elle le mène vers un autre optimum local, un peu moins bon. Elle reste disponible
-(`rapide=True`) quand le temps prime — ×3.2 sur MONK-1 — mais elle n'est pas le défaut.
+**The fast pass costs .002**, entirely on BCW (.906 against .915): by making the matrix sparser
+before the greedy procedure, it leads it to another local optimum, slightly worse. It remains available
+(`rapide=True`) when time matters most (×3.2 on MONK-1), but it is not the default.
 
-**Les seuils de support ne servent pas** : à 3 c'est neutre, à 10 cela détruit MONK-2 (.898 → .750).
-Ses règles peu couvrantes ne sont pas du bruit — ce sont les termes rares de « exactement deux ».
+**The support thresholds are of no use**: at 3 the effect is neutral, at 10 it destroys MONK-2
+(from .898 to .750). Its low-coverage rules are not noise: they are the rare terms of "exactly
+two".
 
-> ⚠️ **La monotonie n'existe pas.** J'ai voulu expliquer ces critères en disant que retirer un véto
-> ne peut que faire *monter* la sortie. C'est vrai **dans une couche**, et faux dès qu'il y a de la
-> profondeur : le vocabulaire de la couche 2 contient `1−U`, donc une unité qui vète sur `u_m` voit
-> son activation **baisser** quand `u_m` monte. Mesuré : sur 120 retraits, la sortie baisse au moins
-> une fois sur TTT et sur BCW.
+> **There is no monotonicity.** I wanted to explain these criteria by saying that removing a veto
+> can only make the output go *up*. That is true within one layer, and false as soon as there is
+> depth: the vocabulary of layer 2 contains `1−U`, so a unit that vetoes on `u_m` sees its
+> activation go down when `u_m` goes up. Measured: over 120 removals, the output goes down at
+> least once on TTT and on BCW.
 
 ---
 
-## 3. La lecture — pourquoi l'élagage ne suffit pas
+## 3. Rule extraction: why pruning is not enough
 
-Après élagage, MONK-1 donne quatre règles… illisibles :
+After pruning, MONK-1 gives four rules, and they are unreadable:
 
 ```
 u7   ·   x11   ·   u22   ·   u31
 ```
 
-`u7`, `u22`, `u31` renvoient à des unités de la couche 1, qui sont elles-mêmes des clauses. Il faut
-**aplatir** sur les littéraux d'entrée. Deux cas, et ils ne sont pas symétriques :
+`u7`, `u22`, `u31` refer to units of layer 1, which are themselves clauses. They have to be
+**flattened** onto the input literals. There are two cases, and they are not symmetric:
 
-| dans la clause | ce que ça impose | traitement |
+| in the clause | what it imposes | treatment |
 |---|---|---|
-| véto sur `¬u_m` | l'unité `m` doit **s'allumer** | une unité est une conjonction ⇒ **ET de ET, on substitue** |
-| véto sur `u_m` | elle doit rester **éteinte** | par De Morgan c'est une **disjonction**, elle ne s'aplatit pas |
+| veto on `¬u_m` | unit `m` must **fire** | a unit is a conjunction, so **AND of ANDs: substitute** |
+| veto on `u_m` | it must stay **off** | by De Morgan it is a **disjunction**, it does not flatten |
 
-D'où des règles en forme d'arbre ET/OU sur les littéraux d'entrée. MONK-1 devient :
+Hence rules in the form of an AND/OR tree over the input literals. MONK-1 becomes:
 
 ```
 x0 ET x3   ·   x1 ET x4   ·   x2 ET x5   ·   x11
    a1=a2=1       a1=a2=2       a1=a2=3      a5=1
 ```
 
-**Exactement les quatre termes de la formule vraie**, à toutes les graines (écart-type 0.000).
+**Exactly the four terms of the true formula**, for every seed (standard deviation 0.000).
 
 ---
 
-## 4. L'α-coupe — la lecture correcte, et le piège
+## 4. The α-cut: the correct extraction, and the trap
 
-Dans l'algèbre de Gödel, la lecture naturelle est par **α-coupes** : au niveau `α`, le modèle est
-une formule **crisp**, exactement. Deux prédicats, mutuellement récursifs, et **duaux** :
+In Gödel algebra, the natural way to read the model is by **α-cuts**: at level `α`, the model is
+exactly a crisp formula. Two predicates, mutually recursive and dual:
 
 ```
-u_m ≥ α      ⟺   ∀j tel que A_mj > 1−α :  v_j ≤ 1−α        une CONJONCTION
-u_m ≤ 1−α    ⟺   ∃j tel que A_mj ≥ α   et  v_j ≥ α          une DISJONCTION
+u_m ≥ α      ⟺   ∀j such that A_mj > 1−α:  v_j ≤ 1−α        a conjunction
+u_m ≤ 1−α    ⟺   ∃j such that A_mj ≥ α  and  v_j ≥ α        a disjunction
 ```
 
-où `v_j` est un littéral d'entrée, un `u_p` (⇒ récursion sur le second prédicat) ou un `1−u_p`
-(⇒ récursion sur le premier).
+where `v_j` is an input literal, a `u_p` (which recurses on the second predicate) or a `1−u_p`
+(which recurses on the first).
 
-> ⚠️ **Le piège.** Les deux seuils sont différents — `> 1−α` contre `≥ α`, `≤ 1−α` contre `≥ α` — et
-> ils **ne coïncident qu'à α = 1/2**. Une première version utilisait le même seuil des deux côtés.
-> Elle donnait une fidélité de 1.000 à α = 0.5… et de 0.362 ailleurs. Le bug était invisible au
-> niveau où l'on regarde par défaut.
+> **The trap.** The two thresholds are different (`> 1−α` against `≥ α`, `≤ 1−α` against `≥ α`)
+> and they coincide only at α = 1/2. A first version used the same threshold on both sides. It
+> gave a fidelity of 1.000 at α = 0.5, and of 0.362 elsewhere. The bug was invisible at the level
+> one looks at by default.
 
-La famille est emboîtée : plus `α` monte, plus les conditions sont strictes. Sur BCW, un conjonct
-`(x20 ET x26)` n'apparaît qu'à partir de `α = 0.7` — il ne compte qu'au-dessus de ce niveau de
-certitude. C'est ce que les « plafonds » d'une lecture à seuil unique cachaient.
+The family is nested: the higher `α`, the stricter the conditions. On BCW, a conjunct
+`(x20 ET x26)` appears only from `α = 0.7` upward: it counts only above that level of certainty.
+This is what the "ceilings" of a single-threshold extraction were hiding.
 
 ---
 
-## 5. Le contrôle de fidélité — `m.fidelite_lecture(X)`
+## 5. The fidelity check: `m.fidelite_lecture(X)`
 
-**Une explication qu'on ne vérifie pas est une paraphrase.** On réévalue les règles telles qu'on les
-lit, en logique crisp, et on compare aux décisions du modèle.
+**An explanation that is not checked is a paraphrase.** We re-evaluate the rules as they are read,
+in crisp logic, and compare with the decisions of the model.
 
-| jeu | α=0.3 | α=0.5 | α=0.7 | α=0.9 |
+| dataset | α=0.3 | α=0.5 | α=0.7 | α=0.9 |
 |---|---|---|---|---|
 | XNOR · MONK-1 · MONK-2 · TTT · BCW | **1.000** | **1.000** | **1.000** | **1.000** |
 
-C'est une **identité**, pas une approximation : la lecture *est* le modèle. Et ce contrôle a payé
-immédiatement — c'est lui qui a révélé le piège du §4, sans lequel on aurait publié des règles
-fausses sur deux tiers des exemples de BCW (fidélité 0.334) en croyant expliquer le modèle.
+This is an **identity**, not an approximation: the extracted rules *are* the model. And the check
+paid off immediately. It is what revealed the trap of §4. Without it, we would have published
+rules that are wrong on two thirds of the BCW examples (fidelity 0.334) while believing we were
+explaining the model.
 
 ---
 
-## 6. Couverture et précision — `m.couverture(X, y)`
+## 6. Coverage and precision: `m.couverture(X, y)`
 
-Une règle lisible n'est pas encore une règle fiable. Pour chacune : combien d'exemples elle couvre,
-et quelle part sont positifs. MONK-1 :
+A readable rule is not yet a reliable rule. For each one: how many examples it covers, and what
+share of them are positive. MONK-1:
 
-| couverture | précision | règle |
+| coverage | precision | rule |
 |---|---|---|
 | 49 | 1.00 | `x11` |
 | 26 | 1.00 | `x1 ET x4` |
 | 25 | 1.00 | `x0 ET x3` |
 | 24 | 1.00 | `x2 ET x5` |
 
-Tri par couverture, pas par `B` — qui vaut 1.00 pour presque toutes les règles et ne discrimine
-donc rien.
+Sorted by coverage, not by `B`, which is 1.00 for almost all the rules and therefore
+discriminates nothing.
 
 ---
 
-## 7. Ce que ça donne, jeu par jeu
+## 7. The result, dataset by dataset
 
-**MONK-1** — `(a1=a2) OU (a5=1)`. Le modèle sort **exactement les quatre termes**, précision 1.00.
+**MONK-1**: `(a1=a2) OR (a5=1)`. The model outputs exactly the four terms, precision 1.00.
 
-**MONK-2** — « exactement deux attributs à 1 ». Les règles l'écrivent comme un logicien le ferait —
-*cette paire est allumée, et aucun troisième ne s'y joint* :
+**MONK-2**: "exactly two attributes at 1". The rules write it the way a logician would, *this pair
+is on, and no third one joins it*:
 
 ```
 (a3_1 ET a6_1) ET (¬a1_1 OU ¬a6_1) ET (¬a2_1 OU ¬a3_1) ET (¬a3_1 OU ¬a5_1) ET (¬a4_1 OU ¬a6_1)
-        couverture 19 · précision 1.00
+        coverage 19 · precision 1.00
 ```
 
-**TTT** — les **huit** lignes gagnantes du morpion :
+**TTT**: the eight winning lines of tic-tac-toe:
 
 ```
-top-left_x    ET top-middle_x    ET top-right_x         ligne haute
-middle-left_x ET middle-middle_x ET middle-right_x      ligne milieu
-bottom-middle_x ET bottom-right_x SAUF SI …             ligne basse
-bottom-left_x ET middle-left_x   ET top-left_x          colonne gauche
-bottom-middle_x ET middle-middle_x ET top-middle_x      colonne milieu
-bottom-right_x ET middle-right_x ET top-right_x         colonne droite
-¬bottom-right_o ET ¬middle-middle_o ET ¬top-left_o      diagonale
-¬bottom-left_o  ET ¬middle-middle_o ET ¬top-right_o     anti-diagonale
+top-left_x    ET top-middle_x    ET top-right_x         top row
+middle-left_x ET middle-middle_x ET middle-right_x      middle row
+bottom-middle_x ET bottom-right_x SAUF SI …             bottom row
+bottom-left_x ET middle-left_x   ET top-left_x          left column
+bottom-middle_x ET middle-middle_x ET top-middle_x      middle column
+bottom-right_x ET middle-right_x ET top-right_x         right column
+¬bottom-right_o ET ¬middle-middle_o ET ¬top-left_o      diagonal
+¬bottom-left_o  ET ¬middle-middle_o ET ¬top-right_o     anti-diagonal
 ```
 
-Les **diagonales sortent en négatif** — « aucun `o` sur la ligne » plutôt que « trois `x` ». C'est
-une caractérisation plus large, correcte sur ce jeu parce qu'une case vaut `x`, `o` ou vide. Le
-modèle a trouvé la formulation la moins chère, pas la plus canonique.
+The **diagonals come out in negative form**: "no `o` on the line" rather than "three `x`". This is
+a broader characterization, correct on this dataset because a square is `x`, `o` or empty. The
+model found the cheapest formulation, not the most canonical one.
 
 ---
 
-## 8. Limites connues
+## 8. Known limitations
 
-- L'élagage **double le temps d'ajustement**, et il est `O(nombre de vétos durs)` passes avant.
-- Les règles s'affichent avec les indices `x0, x11…` si aucun nom de variable n'est fourni ;
-  `benchmark.py` passe les vrais noms quand le modèle voit les mêmes colonnes que le jeu d'origine
-  — ce n'est pas le cas de BCW, dont les 9 variables sont fuzzifiées en 27.
-- Le critère d'élagage « score train » et le seuil de support n'apportent rien de mesuré ; le
-  critère exact reste le défaut.
-- La fidélité est vérifiée sur les cinq jeux du banc et quatre niveaux d'α, pas au-delà.
+- Pruning **doubles the fitting time**, and it costs `O(number of hard vetoes)` forward passes.
+- The rules are displayed with the indices `x0, x11…` if no feature names are given;
+  `benchmark.py` passes the real names when the model sees the same columns as the original
+  dataset. That is not the case for BCW, whose 9 features are fuzzified into 27.
+- The "score train" pruning criterion and the support threshold bring no measured gain; the exact
+  criterion remains the default.
+- Fidelity is checked on the five datasets of the benchmark and four levels of α, not beyond.

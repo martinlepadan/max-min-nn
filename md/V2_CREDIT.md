@@ -1,168 +1,170 @@
-# V2-crédit — le crédit par `Δ`, avec `y` à chaque couche
+# V2-credit: `Δ` credit, with `y` at every layer
 
-> **Note (décembre 2026).** Document de conception rédigé pendant le stage, laissé tel quel. Les chemins qu'il cite datent d'avant la réorganisation du dépôt : `benchmark.py` est devenu `experiences/banc.py`, `banc_cv.py` → `experiences/banc_cv.py`, `piste_profondeur.py` → `experiences/interrupteur.py`. Ses chiffres sont en découpage 50/50 ; ceux du mémoire, en validation croisée, sont dans `resultats/BANC_CV.md`.
+> **Note (December 2026).** Design note written during the internship, left as it was. The paths it cites predate the restructuring of the repository: `benchmark.py` became `experiences/banc.py`, `banc_cv.py` became `experiences/banc_cv.py`, `piste_profondeur.py` became `experiences/interrupteur.py`. Its figures use a 50/50 split; those of the report, in cross-validation, are in `resultats/BANC_CV.md`.
 
-Document de **trace**. `md/RESEAU_FINAL.md` ne décrit plus que le schéma retenu ; tout ce qui a été
-essayé autour de lui est ici : les variantes sur l'endroit où `y` entre, les ablations de la règle
-par unité, et les entraînements indépendants qui servent de témoins.
-
----
-
-## 0. Le schéma retenu, en dix lignes
-
-```
-pour chaque couche ET :
-    5 époques :
-        ① matrice de coûts (P positifs × W unités)
-        ② chaque positif → ses K = 2 unités les moins coûteuses
-        ③ chaque unité   → relâcher-ou-réparer sur sa grappe
-    vocabulaire de l'étage suivant = [littéraux, U, 1−U]
-tête : B = chebyshev(U, y)
-puis : élagage
-```
-
-`coût(n, i) = max_m ( u_cand(m) − y_m )⁺` où `cand = min(A_i, impl(ℓ_n, 1−y_n))` : le débordement
-qu'aurait l'unité `i` si elle absorbait `n`. Ce débordement **est** le `Δ` de Chebyshev de la grappe
-augmentée, à ceci près qu'il est évalué en `Δ = 0` ; on a `E(0) ≥ Δ*` et `E(0) = 0 ⟺ Δ* = 0`, donc
-il majore et il s'annule au bon endroit. Dérivation complète : `md/RESEAU_FINAL.md` §3.
-
-**Chaque couche est entraînée contre la même `y`.** C'est le point que ce document interroge.
+This document is a record. `md/RESEAU_FINAL.md` now describes only the scheme that was kept;
+everything that was tried around it is here: the variants on where `y` enters, the ablations of the
+per-unit rule, and the independent trainings that serve as controls.
 
 ---
 
-## 1. Faut-il vraiment `y` à chaque couche ?
+## 0. The scheme that was kept, in ten lines
 
-Le schéma est glouton : chaque couche couvre `y` toute seule, la suivante ne peut plus que rustiner.
-Deux alternatives ont été construites et mesurées. Aucune ne revient à la cible propagée
-`impl(B_i, y_n)`, **prouvée dégénérée** (une seule cible distincte sur 32, sur les quatre jeux
-binaires) — c'est le mur de l'homogénéisation, et il est infranchissable de ce côté.
+```
+for each AND layer:
+    5 epochs:
+        1. cost matrix (P positives × W units)
+        2. each positive → its K = 2 cheapest units
+        3. each unit     → relax-or-repair on its cluster
+    vocabulary of the next layer = [literals, U, 1−U]
+head: B = chebyshev(U, y)
+then: pruning
+```
 
-### 1.1 Propager ce que la couche du dessus demande
+`cost(n, i) = max_m ( u_cand(m) − y_m )⁺` where `cand = min(A_i, impl(ℓ_n, 1−y_n))`: the excess
+that unit `i` would have if it absorbed `n`. This excess is the Chebyshev `Δ` of the augmented
+cluster, except that it is evaluated at `Δ = 0`. We have `E(0) ≥ Δ*` and `E(0) = 0 ⟺ Δ* = 0`, so
+it is an upper bound and it vanishes in the right place. Full derivation: `md/RESEAU_FINAL.md` §3.
 
-Une fois la couche 2 apprise, ses clauses portent des vétos sur les colonnes `u_m` et `¬u_m` du
-vocabulaire, et ces vétos sont **différenciés par `m`** — ce qui manquait à `impl(B_i, y)` :
+**Every layer is trained against the same `y`.** This is the point this document questions.
 
-| véto sur | ce que ça impose à l'unité `m` de la couche 1 |
+---
+
+## 1. Is `y` really needed at every layer?
+
+The scheme is greedy: each layer covers `y` on its own, and the next one can only patch things up.
+Two alternatives were built and measured. Neither goes back to the propagated target
+`impl(B_i, y_n)`, which is **proved degenerate** (a single distinct target out of 32, on the four
+binary datasets). This is the homogenization wall, and it cannot be crossed from that side.
+
+### 1.1 Propagating what the layer above asks for
+
+Once layer 2 is learned, its clauses carry vetoes on the columns `u_m` and `¬u_m` of the
+vocabulary, and these vetoes **differ with `m`**, which is what `impl(B_i, y)` lacked:
+
+| veto on | what it imposes on unit `m` of layer 1 |
 |---|---|
-| `¬u_m` | `u_m ≥ t` — un **plancher** |
-| `u_m` | `u_m ≤ 1−t` — un **plafond** |
+| `¬u_m` | `u_m ≥ t`, a **floor** |
+| `u_m` | `u_m ≤ 1−t`, a **ceiling** |
 
-Le même système à deux côtés, donc la même résolution. On amorce la couche 1 contre `y`, puis on
-alterne : couche 2 contre `y`, couche 1 contre les demandes de la couche 2. **`y` n'entre plus qu'au
-sommet.** À 1 tour d'alternance au lieu de 3, la moyenne tombe à .954.
+It is the same two-sided system, so the same resolution applies. We bootstrap layer 1 against
+`y`, then alternate: layer 2 against `y`, layer 1 against the demands of layer 2. **`y` now
+enters only at the top.** With 1 round of alternation instead of 3, the mean falls to .954.
 
-### 1.2 La couche cachée apprend l'**erreur**, jamais `y`
+### 1.2 The hidden layer learns the error, never `y`
 
-Aplati, le réseau calcule `ŷ = OU_i (conjonction SAUF SI une unité cachée s'allume)` : la couche
-cachée y est **subordonnée**, elle sert à dire quand la règle du dessus se trompe. Sa cible naturelle
-est donc l'erreur de cette règle. D'où une construction dans l'ordre de la logique :
+Flattened, the network computes `ŷ = OR_i (conjunction unless a hidden unit fires)`. The hidden
+layer is **subordinate** there: its role is to say when the rule above is wrong. Its natural target
+is therefore the error of that rule. Hence a construction that follows the order of the logic:
 
 ```
-① une règle PLATE sur les littéraux                    contre `y`
-② ses faux positifs :  (ŷ − y)⁺
-③ la couche cachée s'allume exactement là              contre l'ERREUR
-④ la sortie reprise sur [ℓ, U, 1−U], où ¬u_m existe    contre `y`
+1. a flat rule on the literals                              against `y`
+2. its false positives:  (ŷ − y)⁺
+3. the hidden layer fires exactly there                     against the error
+4. the output refitted on [ℓ, U, 1−U], where ¬u_m exists    against `y`
 ```
 
-C'est le schéma le plus défendable des trois : « une règle, puis ses exceptions » plutôt que « chaque
-couche refait le même travail ».
+This is the most defensible of the three schemes: "a rule, then its exceptions" rather than "each
+layer redoes the same work".
 
-### 1.3 Les trois schémas, 5 graines
+### 1.3 The three schemes, 5 seeds
 
-| | XNOR | MONK-1 | MONK-2 | TTT | BCW | **moy** |
+| | XNOR | MONK-1 | MONK-2 | TTT | BCW | **mean** |
 |---|---|---|---|---|---|---|
-| **`y` à chaque couche** *(retenu)* | .998 | 1.000 | **.912** | **.996** | .939 | **.969** |
-| cibles d'en haut, 3 tours (§1.1) | .995 | 1.000 | .903 | .969 | .924 | .958 |
+| **`y` at every layer** *(kept)* | .998 | 1.000 | **.912** | **.996** | .939 | **.969** |
+| targets from above, 3 rounds (§1.1) | .995 | 1.000 | .903 | .969 | .924 | .958 |
 | exceptions (§1.2) | .997 | 1.000 | .847 | .985 | **.950** | .956 |
 
-**Conclusion.** Le glouton n'est **pas nécessaire** — deux schémas fonctionnent sans lui — mais il
-reste meilleur de .011 à .013, et l'écart se concentre sur MONK-2 et TTT, les jeux les plus
-structurés. Le schéma « exceptions » donne en revanche le **meilleur BCW du dépôt** (.950, au-dessus
-de CART), cohérent avec un constat répété ici : le réel bruité préfère les schémas qui construisent
-par correction d'erreur.
+**Conclusion.** The greedy scheme is not necessary, since two schemes work without it, but it
+remains better by .011 to .013, and the gap is concentrated on MONK-2 and TTT, the most structured
+datasets. The "exceptions" scheme, on the other hand, gives the best BCW of the repository (.950,
+above CART). This is consistent with an observation made several times here: noisy real data
+prefers schemes that build by error correction.
 
-C'est un arbitrage assumé, pas une nécessité démontrée. Si le critère devient l'élégance de la
-construction plutôt que le score, §1.2 est le bon candidat.
+This is a deliberate trade-off, not a proven necessity. If the criterion becomes the elegance of
+the construction rather than the score, §1.2 is the right candidate.
 
-> ⚠️ Le fumigène à une graine annonçait MONK-2 à .921 pour « exceptions ». À 5 graines : **.847**.
-> Une graine ne vaut rien.
+> Warning: the one-seed smoke test announced MONK-2 at .921 for "exceptions". With 5 seeds:
+> **.847**. One seed is worth nothing.
 
 ---
 
-## 2. Ablation de la règle par unité
+## 2. Ablation of the per-unit rule
 
-L'étape « relâcher-ou-réparer » est la plus lourde du code : une boucle, deux branches, un retrait
-ciblé. On l'ampute de trois façons, crédit par `Δ` inchangé.
+The "relax-or-repair" step is the heaviest in the code: a loop, two branches, a targeted removal.
+We cut it down in three ways, with the `Δ` credit unchanged.
 
-| règle par unité | XNOR | MONK-1 | MONK-2 | TTT | BCW | **moy** |
+| per-unit rule | XNOR | MONK-1 | MONK-2 | TTT | BCW | **mean** |
 |---|---|---|---|---|---|---|
-| **A** relâcher-ou-réparer *(retenue)* | 0.995 | 1.000 | **0.824** | **0.933** | **0.904** | **0.931** |
-| **B** relâcher seulement | 0.995 | 1.000 | 0.699 | **0.380** | 0.693 | 0.753 |
-| **C** retirer seulement (sélection gloutonne) | **−1.715** | 1.000 | 0.824 | 0.925 | 0.789 | 0.365 |
-| **D** meet brut, aucun traitement | 0.996 | 1.000 | 0.699 | 0.380 | 0.693 | 0.754 |
+| **A** relax-or-repair *(kept)* | 0.995 | 1.000 | **0.824** | **0.933** | **0.904** | **0.931** |
+| **B** relax only | 0.995 | 1.000 | 0.699 | **0.380** | 0.693 | 0.753 |
+| **C** remove only (greedy selection) | **−1.715** | 1.000 | 0.824 | 0.925 | 0.789 | 0.365 |
+| **D** raw meet, no processing | 0.996 | 1.000 | 0.699 | 0.380 | 0.693 | 0.754 |
 
-Regarder **où** chacune casse : **B** s'effondre sur TTT et MONK-2, les jeux **binaires** ; **C**
-s'effondre sur XNOR, le jeu **gradué**. C'est exactement ce que prédit la borne
+Look at where each one breaks. B collapses on TTT and MONK-2, the binary datasets. C collapses on
+XNOR, the graded dataset. This is exactly what the bound predicts:
 
 ```
-relâcher de Δ plafonne l'unité à 1 − Δ    ⇒    admissible ssi   Δ ≤ 1 − min y
+relaxing by Δ caps the unit at 1 − Δ    ⇒    admissible iff   Δ ≤ 1 − min y
 ```
 
-— borne **nulle** en binaire (`min y = 1`), donc il faut retirer ; marge en gradué, donc on relâche.
-**L'ablation ne valide pas seulement la performance, elle valide la dérivation.**
+The bound is zero on binary targets (`min y = 1`), so we have to remove. On graded targets there
+is a margin, so we relax. **The ablation validates not only the performance but also the
+derivation.**
 
-Et **B ≡ D au chiffre près** (0.753 contre 0.754, mêmes valeurs jeu par jeu) : sur cible binaire,
-relâcher ne fait littéralement rien, puisque la borne vaut 0. Les deux branches sont chacune
-indispensable, sur des jeux disjoints — **l'entraînement n'est pas simplifiable.**
+And B ≡ D to within the last digit (0.753 against 0.754, same values dataset by dataset): on a
+binary target, relaxing does literally nothing, since the bound is 0. Each of the two branches is
+indispensable, on disjoint datasets: **the training cannot be simplified.**
 
 ---
 
-## 3. Quatre entraînements indépendants — le crédit est tout le travail
+## 3. Four independent trainings: the credit does all the work
 
-Aucun ne descend du crédit par `Δ` ; tous conformes au cahier des charges, même socle.
+None of them derives from the `Δ` credit. All comply with the specification and share the same
+base.
 
-| entraînement | XNOR | MONK-1 | MONK-2 | TTT | BCW | **moy** |
+| training | XNOR | MONK-1 | MONK-2 | TTT | BCW | **mean** |
 |---|---|---|---|---|---|---|
-| couche cachée **aléatoire**, rien appris | −1.016 | 0.514 | 0.685 | 0.355 | 0.667 | 0.241 |
-| idem, largeur 128 | −1.984 | 0.514 | 0.685 | 0.355 | 0.667 | **0.047** |
-| crédit **tiré au sort** | −0.001 | 0.588 | 0.676 | 0.355 | 0.667 | 0.457 |
-| crédit **géométrique** (ancres tirées) | −0.001 | 0.569 | 0.676 | 0.363 | 0.673 | 0.456 |
-| **perceptron max-min** (ouvrir/fermer exact, sans `β`) | −0.002 | 0.491 | 0.537 | 0.470 | **0.912** | 0.482 |
-| **crédit par `Δ`** | 0.995 | 1.000 | 0.824 | 0.933 | 0.904 | **0.931** |
+| **random** hidden layer, nothing learned | −1.016 | 0.514 | 0.685 | 0.355 | 0.667 | 0.241 |
+| same, width 128 | −1.984 | 0.514 | 0.685 | 0.355 | 0.667 | **0.047** |
+| credit **drawn at random** | −0.001 | 0.588 | 0.676 | 0.355 | 0.667 | 0.457 |
+| **geometric** credit (drawn anchors) | −0.001 | 0.569 | 0.676 | 0.363 | 0.673 | 0.456 |
+| **max-min perceptron** (exact open/close, without `β`) | −0.002 | 0.491 | 0.537 | 0.470 | **0.912** | 0.482 |
+| **`Δ` credit** | 0.995 | 1.000 | 0.824 | 0.933 | 0.904 | **0.931** |
 
-Crédit au hasard 0.457, crédit géométrique 0.456, crédit par `Δ` **0.931**. Ce n'est ni le meet, ni
-Chebyshev, ni la profondeur qui font la performance : **c'est qui reçoit quel exemple.**
+Random credit 0.457, geometric credit 0.456, `Δ` credit 0.931. The performance does not come from
+the meet, from Chebyshev or from depth: **it comes from who receives which example.**
 
-Élargir une couche aléatoire l'**aggrave** (0.241 → 0.047 à W = 128) : plus d'unités non entraînées,
-plus d'activations parasites que la tête doit veto. Les « random features » ne marchent pas ici.
+Widening a random layer makes it worse (from 0.241 to 0.047 at W = 128): more untrained units,
+more spurious activations that the head has to veto. Random features do not work here.
 
-Le perceptron max-min prend BCW à **0.912**, au-dessus de la référence — comme le gradient du chemin
-critique (0.924) et comme C+A (0.947). Tout ce qui travaille **en ligne, exemple par exemple**, tient
-mieux le réel bruité. Troisième signal concordant, avec §1.3.
+The max-min perceptron takes BCW to 0.912, above the reference, like the critical-path gradient
+(0.924) and like C+A (0.947). Everything that works **online, example by example**, copes better
+with noisy real data. This is a third signal pointing the same way, along with §1.3.
 
-> ⚠️ Les tableaux des §2 et §3 ont été mesurés **avant** que l'élagage ne devienne le défaut : leur
-> référence est 0.931, pas 0.969. Ce sont les **écarts** qui portent la conclusion, pas les niveaux.
-
----
-
-## 4. Les autres façons d'entraîner, écartées
-
-Une vingtaine de pistes, leurs chiffres et le mécanisme de leur échec : `md/PISTES_PASSE_ARRIERE.md`.
-Les trois enseignements qui en sortent :
-
-- la **cible propagée** de Sanchez est dégénérée dans cette architecture (1 cible distincte sur 32) —
-  ni le fan-in, ni le mélange convexe, ni `adaptative_approx` ne la réparent ;
-- le `max` de la tête n'admet **exactement deux** inversions, le plafond (universel) et le plancher
-  (qui exige un crédit) ; il n'y a pas de troisième option ;
-- le gradient ne répare pas les clauses, il **comble les unités mortes** (mesuré : geler les unités
-  vivantes ne bloque que 1 % des pas).
+> Warning: the tables of §2 and §3 were measured before pruning became the default. Their
+> reference is 0.931, not 0.969. The conclusion rests on the gaps, not on the levels.
 
 ---
 
-## 5. Ce qui reste ouvert
+## 4. The other ways of training, set aside
 
-- L'ordre `E(0)` ↔ `Δ*` n'est **pas** exact sur cible graduée (Spearman 0.55–0.61 contre 1.000 en
-  binaire). Que cela coûte peu est **constaté, pas prouvé**.
-- Le coût du crédit est en `O(W·P·N·d)` par époque et par couche — et c'est là qu'est toute la
-  performance (§3), donc il n'est pas négociable en l'état.
-- `K = 2` et 5 époques n'ont pas été balayés systématiquement.
+About twenty leads, with their figures and the mechanism of their failure, are in
+`md/PISTES_PASSE_ARRIERE.md`. Three lessons come out of them:
+
+- Sanchez's **propagated target** is degenerate in this architecture (1 distinct target out of
+  32); neither fan-in, nor convex mixing, nor `adaptative_approx` repairs it;
+- the `max` of the head admits exactly two inversions, the ceiling (universal) and the floor
+  (which requires a credit); there is no third option;
+- the gradient does not repair the clauses, it **fills the dead units** (measured: freezing the
+  live units blocks only 1% of the steps).
+
+---
+
+## 5. What remains open
+
+- The rankings by `E(0)` and by `Δ*` do not agree exactly on a graded target (Spearman 0.55 to
+  0.61, against 1.000 on binary). That this costs little is **observed, not proved**.
+- The cost of the credit is `O(W·P·N·d)` per epoch and per layer. That is where all the
+  performance comes from (§3), so it is not negotiable as things stand.
+- `K = 2` and 5 epochs were not swept systematically.
