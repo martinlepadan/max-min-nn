@@ -80,23 +80,35 @@ the pruned model is better out of fold.
 BCW was the only real dataset in the report. Block `real` of the benchmark adds five more,
 all binary classification, with the same protocol and the same untouched settings. CART is
 given twice: with scikit-learn defaults, and with its depth chosen by cross-validation inside
-each training fold. Accuracy, median ± std over 5 seeds, balanced accuracy in parentheses.
+each training fold. "V2-Δ (ratchet)" is the same fit with the optional ratchet pruning
+described below. Accuracy, median ± std over 5 seeds, balanced accuracy in parentheses.
 
-| dataset | rows × features | positives | V2-Δ | CART (default) | CART (CV depth) |
-|---|---|---|---|---|---|
-| BCW | 683 × 9 | 35% | 0.924 ± 0.002 (0.911) | 0.944 ± 0.010 (0.934) | **0.946** ± 0.006 (0.942) |
-| Heart | 297 × 22 | 46% | 0.761 ± 0.017 (0.763) | 0.734 ± 0.004 (0.731) | **0.771** ± 0.018 (0.767) |
-| German | 1000 × 61 | 30% | 0.638 ± 0.014 (0.623) | 0.681 ± 0.004 (0.620) | **0.697** ± 0.010 (0.596) |
-| Ionosphere | 351 × 34 | 64% | 0.821 ± 0.010 (0.781) | **0.886** ± 0.006 (0.878) | **0.886** ± 0.006 (0.870) |
-| Blood | 748 × 4 | 24% | 0.762 ± 0.001 (0.500) | 0.717 ± 0.012 (0.594) | **0.763** ± 0.006 (0.606) |
-| Wine | 1599 × 11 | 53% | 0.566 ± 0.015 (0.543) | **0.759** ± 0.007 (0.757) | 0.753 ± 0.011 (0.750) |
-| mean | | | 0.745 | 0.787 | 0.803 |
+| dataset | rows × features | positives | V2-Δ | V2-Δ (ratchet) | CART (default) | CART (CV depth) |
+|---|---|---|---|---|---|---|
+| BCW | 683 × 9 | 35% | 0.924 ± 0.002 (0.911) | **0.947** ± 0.004 (0.947) | 0.944 ± 0.010 (0.934) | 0.946 ± 0.006 (0.942) |
+| Heart | 297 × 22 | 46% | 0.761 ± 0.017 (0.763) | 0.754 ± 0.017 (0.754) | 0.734 ± 0.004 (0.731) | **0.771** ± 0.018 (0.767) |
+| German | 1000 × 61 | 30% | 0.638 ± 0.014 (0.623) | 0.640 ± 0.013 (0.621) | 0.681 ± 0.004 (0.620) | **0.697** ± 0.010 (0.596) |
+| Ionosphere | 351 × 34 | 64% | 0.821 ± 0.010 (0.781) | 0.821 ± 0.007 (0.774) | **0.886** ± 0.006 (0.878) | **0.886** ± 0.006 (0.870) |
+| Blood | 748 × 4 | 24% | 0.762 ± 0.001 (0.500) | 0.762 ± 0.001 (0.500) | 0.717 ± 0.012 (0.594) | **0.763** ± 0.006 (0.606) |
+| Wine | 1599 × 11 | 53% | 0.566 ± 0.015 (0.543) | 0.707 ± 0.011 (0.710) | **0.759** ± 0.007 (0.757) | 0.753 ± 0.011 (0.750) |
+| mean | | | 0.745 | 0.772 | 0.787 | 0.803 |
 
 On real data V2-Δ is behind CART. It is level with CART on Heart and Blood, a few points
 behind on BCW, German and Ionosphere, and far behind on Wine. On Blood its 0.762 is the share
 of the majority class: the balanced accuracy of 0.500 shows that it predicts "no donation"
 for everyone. The model does well on the logic datasets above. Noisy tabular data is where
 it still falls short.
+
+Ratchet pruning helps on two datasets and changes little elsewhere. With the default
+criterion, a removal is accepted as long as the training accuracy stays above its value
+before pruning, so the accuracy can drift down to that level. When the unpruned model is
+poor, as on Wine, pruning then throws away most of what it learned. With
+`criterion="ratchet"` the bar follows the best accuracy reached so far. Paired over the 25
+folds, Wine gains 0.142 (better on all 25 folds) and BCW 0.024 (21 better, 3 worse); Heart
+loses 0.007 and the other three barely move. It is an option and not the default, so the
+numbers of the report stay as they were. On MONK-1, MONK-2 and TicTacToe the unpruned model
+already fits the training fold exactly, so the bar cannot rise and the option gives the same
+predictions.
 
 ![V2-Δ against CART on the six real datasets](figures/fig_results_real.png)
 
@@ -108,6 +120,7 @@ gets the raw features.
 
 **V2-Δ.** Layers `[2n, 32, 32, 1]`, `b = (0, 0, 1)`, `K = 2` units credited per positive
 example, 5 epochs, pruning on with the `score` criterion. Class constants of `V2Delta`.
+`V2Delta.fit(X, y, criterion="ratchet")` selects the ratchet pruning instead.
 
 **V1 and V2, as published.** `common/network_v1.py` and `common/network_v2.py`, run through
 `NetBench.fit` in `common/network.py`:
@@ -178,7 +191,7 @@ less on an idle one.
 |---|---|---|
 | tables 3 and 4, the benchmark | `python -m experiments.cv_benchmark --blocks benchmark` | 30 min to 1 h |
 | table 5, pruning | `python -m experiments.cv_benchmark --blocks pruning` | about the same |
-| *(not in the report)* the six real datasets | `python -m experiments.cv_benchmark --blocks real` | about 2 h |
+| *(not in the report)* the six real datasets | `python -m experiments.cv_benchmark --blocks real` | 2 to 3 h |
 | *(not in the report)* paired comparison with CART | `python -m experiments.cv_benchmark --blocks paired` | 30 min to 1 h |
 | *(not in the report)* all the blocks, ablations included | `python -m experiments.cv_benchmark --quick` | about 13 h |
 | table 6, switch regimes | `python -m experiments.appendix_tables --tables regimes` | about 10 min |

@@ -258,16 +258,16 @@ Encoding check: largest gap between `degrees(3, p20/p50/p80)` and `fuzzify_train
 
 ## Six real datasets
 
-*Block `real`.* V2-Δ with no per-dataset tuning, against CART with the scikit-learn defaults and CART whose depth is chosen by cross-validation on the training fold. Numerical features are encoded in three degrees (percentiles 20/50/80 of the training fold), categorical features as indicators; CART receives the raw features. Accuracy, median ± std over the seeds, with the median balanced accuracy in parentheses.
+*Block `real`.* V2-Δ with no per-dataset tuning, against CART with the scikit-learn defaults and CART whose depth is chosen by cross-validation on the training fold. "V2-Δ (ratchet)" is the same fit pruned with `criterion="ratchet"`. Numerical features are encoded in three degrees (percentiles 20/50/80 of the training fold), categorical features as indicators; CART receives the raw features. Accuracy, median ± std over the seeds, with the median balanced accuracy in parentheses.
 
-| dataset | rows × features | positives | V2-Δ | CART (default) | CART (CV depth) |
-|---|---|---|---|---|---|
-| **BCW** | 683 × 9 | 35% | 0.924 ±0.002 (0.911) | 0.944 ±0.010 (0.934) | 0.946 ±0.006 (0.942) |
-| **Heart** | 297 × 22 | 46% | 0.761 ±0.017 (0.763) | 0.734 ±0.004 (0.731) | 0.771 ±0.018 (0.767) |
-| **German** | 1000 × 61 | 30% | 0.638 ±0.014 (0.623) | 0.681 ±0.004 (0.620) | 0.697 ±0.010 (0.596) |
-| **Ionosphere** | 351 × 34 | 64% | 0.821 ±0.010 (0.781) | 0.886 ±0.006 (0.878) | 0.886 ±0.006 (0.870) |
-| **Blood** | 748 × 4 | 24% | 0.762 ±0.001 (0.500) | 0.717 ±0.012 (0.594) | 0.763 ±0.006 (0.606) |
-| **Wine** | 1599 × 11 | 53% | 0.566 ±0.015 (0.543) | 0.759 ±0.007 (0.757) | 0.753 ±0.011 (0.750) |
-| **mean** |  |  | **0.745** | **0.787** | **0.803** |
+| dataset | rows × features | positives | V2-Δ | V2-Δ (ratchet) | CART (default) | CART (CV depth) |
+|---|---|---|---|---|---|---|
+| **BCW** | 683 × 9 | 35% | 0.924 ±0.002 (0.911) | 0.947 ±0.004 (0.947) | 0.944 ±0.010 (0.934) | 0.946 ±0.006 (0.942) |
+| **Heart** | 297 × 22 | 46% | 0.761 ±0.017 (0.763) | 0.754 ±0.017 (0.754) | 0.734 ±0.004 (0.731) | 0.771 ±0.018 (0.767) |
+| **German** | 1000 × 61 | 30% | 0.638 ±0.014 (0.623) | 0.640 ±0.013 (0.621) | 0.681 ±0.004 (0.620) | 0.697 ±0.010 (0.596) |
+| **Ionosphere** | 351 × 34 | 64% | 0.821 ±0.010 (0.781) | 0.821 ±0.007 (0.774) | 0.886 ±0.006 (0.878) | 0.886 ±0.006 (0.870) |
+| **Blood** | 748 × 4 | 24% | 0.762 ±0.001 (0.500) | 0.762 ±0.001 (0.500) | 0.717 ±0.012 (0.594) | 0.763 ±0.006 (0.606) |
+| **Wine** | 1599 × 11 | 53% | 0.566 ±0.015 (0.543) | 0.707 ±0.011 (0.710) | 0.759 ±0.007 (0.757) | 0.753 ±0.011 (0.750) |
+| **mean** |  |  | **0.745** | **0.772** | **0.787** | **0.803** |
 
 ---
