@@ -82,9 +82,21 @@ all binary classification, with the same protocol and the same untouched setting
 given twice: with scikit-learn defaults, and with its depth chosen by cross-validation inside
 each training fold. Accuracy, median ± std over 5 seeds, balanced accuracy in parentheses.
 
-REAL_TABLE
+| dataset | rows × features | positives | V2-Δ | CART (default) | CART (CV depth) |
+|---|---|---|---|---|---|
+| BCW | 683 × 9 | 35% | 0.924 ± 0.002 (0.911) | 0.944 ± 0.010 (0.934) | **0.946** ± 0.006 (0.942) |
+| Heart | 297 × 22 | 46% | 0.761 ± 0.017 (0.763) | 0.734 ± 0.004 (0.731) | **0.771** ± 0.018 (0.767) |
+| German | 1000 × 61 | 30% | 0.638 ± 0.014 (0.623) | 0.681 ± 0.004 (0.620) | **0.697** ± 0.010 (0.596) |
+| Ionosphere | 351 × 34 | 64% | 0.821 ± 0.010 (0.781) | **0.886** ± 0.006 (0.878) | **0.886** ± 0.006 (0.870) |
+| Blood | 748 × 4 | 24% | 0.762 ± 0.001 (0.500) | 0.717 ± 0.012 (0.594) | **0.763** ± 0.006 (0.606) |
+| Wine | 1599 × 11 | 53% | 0.566 ± 0.015 (0.543) | **0.759** ± 0.007 (0.757) | 0.753 ± 0.011 (0.750) |
+| mean | | | 0.745 | 0.787 | 0.803 |
 
-REAL_COMMENT
+On real data V2-Δ is behind CART. It is level with CART on Heart and Blood, a few points
+behind on BCW, German and Ionosphere, and far behind on Wine. On Blood its 0.762 is the share
+of the majority class: the balanced accuracy of 0.500 shows that it predicts "no donation"
+for everyone. The logic datasets above are where the model shines; noisy tabular data is
+where it still needs work.
 
 ![V2-Δ against CART on the six real datasets](figures/fig_results_real.png)
 
@@ -166,7 +178,7 @@ less on an idle one.
 |---|---|---|
 | tables 3 and 4, the benchmark | `python -m experiments.cv_benchmark --blocks benchmark` | 30 min to 1 h |
 | table 5, pruning | `python -m experiments.cv_benchmark --blocks pruning` | about the same |
-| *(not in the report)* the six real datasets | `python -m experiments.cv_benchmark --blocks real` | REAL_DURATION |
+| *(not in the report)* the six real datasets | `python -m experiments.cv_benchmark --blocks real` | about 2 h |
 | *(not in the report)* paired comparison with CART | `python -m experiments.cv_benchmark --blocks paired` | 30 min to 1 h |
 | *(not in the report)* all the blocks, ablations included | `python -m experiments.cv_benchmark --quick` | about 13 h |
 | table 6, switch regimes | `python -m experiments.appendix_tables --tables regimes` | about 10 min |
