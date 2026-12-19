@@ -31,14 +31,14 @@ QUICK_DEPTHS = (1, 2, 3)
 QUICK_SEEDS = 2
 
 def depths(cfg):
-    """Return the depths of block `profondeur`: 1 to 3 with `--quick`, 1 to 5 otherwise."""
-    return QUICK_DEPTHS if getattr(cfg, "rapide", False) else DEPTHS
+    """Return the depths of block `depth`: 1 to 3 with `--quick`, 1 to 5 otherwise."""
+    return QUICK_DEPTHS if getattr(cfg, "quick", False) else DEPTHS
 
 def axis_values(cfg, values, default):
     """Return the values swept on one axis of block `settings`.
 
     With `--quick`: only the smallest value, the default and the largest."""
-    if not getattr(cfg, "rapide", False):
+    if not getattr(cfg, "quick", False):
         return list(values)
     return sorted({min(values), default, max(values)})
 
@@ -52,7 +52,7 @@ def seeds_suffix(cfg):
     """Return the key suffix of reduced-seed cells: `|g2` with `--quick`, empty otherwise.
 
     It keeps the cells of a `--quick` run apart from those of a full run in the same store."""
-    return f"|g{QUICK_SEEDS}" if getattr(cfg, "rapide", False) else ""
+    return f"|g{QUICK_SEEDS}" if getattr(cfg, "quick", False) else ""
 
 # Datasets
 
@@ -87,7 +87,7 @@ def raw_dataset(key):
     elif key in REAL_DATASETS:
         X, y, names = load_real(key)
     else:
-        raise ValueError(f"jeu inconnu : {key}")
+        raise ValueError(f"unknown dataset: {key}")
     # more than 10 distinct values: continuous target, scored by R2; otherwise accuracy
     task = "regression" if len(np.unique(np.round(y, 6))) > 10 else "classification"
     _RAW[key] = (X, y, task, names)
@@ -158,7 +158,7 @@ def run_parallel(tasks):
         with ProcessPoolExecutor(max_workers=None if _JOBS < 1 else _JOBS) as ex:
             return list(ex.map(_call, tasks))
     except Exception as exc:
-        print(f"!! parallélisme indisponible ({exc}) : cellule calculée en séquentiel", flush=True)
+        print(f"!! parallelism unavailable ({exc}): cell computed sequentially", flush=True)
         return [t() for t in tasks]
 
 def _one_fold(key, X, y, task, names, seed, tr, te, fit_fn, prep):
@@ -221,7 +221,7 @@ class Store:
                 with open(path, encoding="utf-8") as f:
                     self.cells = json.load(f).get("cells", {})
             except Exception as exc:
-                print(f"!! store illisible ({exc}) : on repart de zéro", flush=True)
+                print(f"!! unreadable store ({exc}): starting from scratch", flush=True)
 
     def _key(self, c):
         return f"{self.prefix}|{c}"
@@ -265,7 +265,7 @@ def med(values, prec=3, show_sign=False):
     """Format a list of scores as "median +-std", or a dash if the list is empty."""
     v = [x for x in (values or []) if x is not None and np.isfinite(x)]
     if not v:
-        return "—"
+        return "-"
     f = "+" if show_sign else ""
     return f"{np.median(v):{f}.{prec}f} ±{np.std(v):.{prec}f}"
 
@@ -273,7 +273,7 @@ def m1(values, prec=3, show_sign=False):
     """Format the median of a list of scores."""
     v = [x for x in (values or []) if x is not None and np.isfinite(x)]
     f = "+" if show_sign else ""
-    return f"{np.median(v):{f}.{prec}f}" if v else "…"
+    return f"{np.median(v):{f}.{prec}f}" if v else "..."
 
 def dataset_mean(store, template, datasets=None):
     """Format the mean over datasets of the per-dataset medians (column `mid_b` of the tables).
@@ -283,7 +283,7 @@ def dataset_mean(store, template, datasets=None):
     for k in (datasets or DATASET_KEYS):
         v = store.val(template.format(dataset=k))
         if not v or not v.get("scores"):
-            return "…"
+            return "..."
         vals.append(float(np.median(v["scores"])))
     return f"**{np.mean(vals):.3f}**"
 
@@ -307,5 +307,5 @@ def wilcoxon(a, b):
 
 def fmt_p(p):
     if p is None or not np.isfinite(p):
-        return "—"
+        return "-"
     return "<0.001" if p < 0.001 else f"{p:.3f}"

@@ -7,7 +7,7 @@ venv/
 .ruff_cache/
 .ipynb_checkpoints/
 
-# Outils et éditeurs locaux
+# Local tools and editors
 .claude/
 .playwright-mcp/
 graphify-out/
@@ -15,17 +15,18 @@ graphify-out/
 .idea/
 *.tmp
 
-# Notes de travail : locales, sauf les trois documents de conception
+# Working notes stay local, except the three design notes
 md/*
 !md/FINAL_NETWORK.md
 !md/V2_CREDIT.md
 !md/PRUNING_AND_RULES.md
 
-# Journaux d'exécution
+# Run logs
 *.log
 
-# Figures : on versionne les PDF, pas les aperçus
+# Figures: PDF files are tracked, previews are not, except those shown in the README
 figures/*.png
+!figures/fig_results_*.png
 
-# Anciennes versions gardées de côté
+# Old versions kept aside
 archive/

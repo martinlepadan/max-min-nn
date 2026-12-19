@@ -68,11 +68,11 @@ def first_layer_trace(key="monk2"):
     t0 = time.perf_counter()
     tr = {}
     A, U = _layer(V, y, V2Delta.SIZES[0], V2Delta.EPOCHS, V2Delta.K, rng, trace=tr)
-    tr["tailles"] = np.array([[len(g) for g in clusters] for clusters in tr["grappes"]])
+    tr["sizes"] = np.array([[len(g) for g in clusters] for clusters in tr["clusters"]])
     tr.update(name=name, V=V, y=y, A=A, U=U, X=Xtr)
-    print(f"   [{name}] couche ET n°1 entraînée en {time.perf_counter() - t0:.1f}s "
-          f"— {V.shape[0]} exemples, {V.shape[1]} littéraux, {len(tr['pos'])} positifs, "
-          f"{V2Delta.SIZES[0]} unités")
+    print(f"   [{name}] first AND layer trained in {time.perf_counter() - t0:.1f}s: "
+          f"{V.shape[0]} examples, {V.shape[1]} literals, {len(tr['pos'])} positives, "
+          f"{V2Delta.SIZES[0]} units")
     _TRACES[key] = tr
     return tr
 
@@ -81,7 +81,7 @@ def save_figure(fig, name):
     path = os.path.join(FIGDIR, name)
     fig.savefig(path, format="pdf", bbox_inches="tight")
     plt.close(fig)
-    print(f"   → {path}")
+    print(f"   -> {path}")
     return path
 
 
@@ -89,29 +89,29 @@ def save_figure(fig, name):
 def figure_1():
     """credit distribution over the units (MONK-2, first AND layer)"""
     tr = first_layer_trace("monk2")
-    T = tr["tailles"]                                          # (epochs, units)
+    T = tr["sizes"]                                          # (epochs, units)
 
-    print("\n   Tailles de grappes par époque (unités TRIÉES par taille décroissante, "
-          "l'ordre change d'une époque à l'autre) :")
+    print("\n   Cluster sizes per epoch (units sorted by decreasing size, "
+          "the order changes from one epoch to the next):")
     for e in range(T.shape[0]):
         row = np.sort(T[e])[::-1]
-        print(f"     époque {e + 1} | " + " ".join(f"{v:3d}" for v in row)
-              + f"  | total {row.sum():4d}  actives {int((row > 0).sum()):2d}"
+        print(f"     epoch {e + 1} | " + " ".join(f"{v:3d}" for v in row)
+              + f"  | total {row.sum():4d}  active {int((row > 0).sum()):2d}"
                 f"  max {row.max():3d}")
-    print("   Tailles de grappes par époque (unités DANS L'ORDRE DU RÉSEAU, u0 … u31) :")
+    print("   Cluster sizes per epoch (units in network order, u0 to u31):")
     for e in range(T.shape[0]):
-        print(f"     époque {e + 1} | " + " ".join(f"{v:3d}" for v in T[e]))
+        print(f"     epoch {e + 1} | " + " ".join(f"{v:3d}" for v in T[e]))
     P = len(tr["pos"])
-    print(f"   ({P} positifs × K={V2Delta.K} = {P * V2Delta.K} attributions par époque ; "
-          f"part de la plus grosse grappe à la dernière époque : {T[-1].max() / P:.1%} des positifs)")
+    print(f"   ({P} positives × K={V2Delta.K} = {P * V2Delta.K} assignments per epoch; "
+          f"share of the largest cluster at the last epoch: {T[-1].max() / P:.1%} of the positives)")
 
     fig, ax = plt.subplots(figsize=(5.4, 3.2))
     x = np.arange(1, T.shape[1] + 1)
     for e in range(T.shape[0]):
         ax.plot(x, np.sort(T[e])[::-1], marker="os^Dv"[e % 5], markersize=3.5,
-                linewidth=1.1, color=GREY[e % len(GREY)], label=f"époque {e + 1}")
-    ax.set_xlabel("unités, triées par taille de grappe décroissante")
-    ax.set_ylabel("exemples positifs attribués")
+                linewidth=1.1, color=GREY[e % len(GREY)], label=f"epoch {e + 1}")
+    ax.set_xlabel("units, sorted by decreasing cluster size")
+    ax.set_ylabel("positive examples assigned")
     ax.set_xlim(0.5, T.shape[1] + 0.5)
     ax.set_ylim(bottom=0)
     ax.grid(alpha=0.2)
@@ -124,13 +124,13 @@ def figure_1():
 def figure_2():
     """collapse of the veto weights at the first meet (MONK-2)"""
     tr = first_layer_trace("monk2")
-    i = int(np.argmax(tr["tailles"][-1]))                      # unit with the largest final cluster
+    i = int(np.argmax(tr["sizes"][-1]))                      # unit with the largest final cluster
     d = tr["V"].shape[1]
-    print(f"\n   Unité suivie : u{i} (grappe finale = {tr['tailles'][-1][i]} positifs, "
-          f"{d} poids de véto).")
+    print(f"\n   Tracked unit: u{i} (final cluster = {tr['sizes'][-1][i]} positives, "
+          f"{d} veto weights).")
 
     zero_counts, inter, one_counts = [], [], []
-    for A in tr["poids"]:                                      # poids[0] is the initialisation
+    for A in tr["weights"]:                                      # poids[0] is the initialisation
         w = A[i]
         n0 = int((w <= TOL).sum())
         n1 = int((w >= 1.0 - TOL).sum())
@@ -138,21 +138,21 @@ def figure_2():
         one_counts.append(n1)
         inter.append(d - n0 - n1)
     for e, (a, b, c) in enumerate(zip(zero_counts, inter, one_counts)):
-        tag = "initialisation" if e == 0 else f"après époque {e}"
-        print(f"     {tag:>16s} | nuls {a:3d} | intermédiaires {b:3d} | pleins (=1) {c:3d}")
+        tag = "initialization" if e == 0 else f"after epoch {e}"
+        print(f"     {tag:>16s} | zero {a:3d} | intermediate {b:3d} | full (=1) {c:3d}")
 
     fig, ax = plt.subplots(figsize=(5.4, 3.2))
     x = np.arange(len(zero_counts))
     ax.bar(x, zero_counts, color="0.88", edgecolor="black", linewidth=0.6,
-           label="$A_{ij}=0$ (ignoré)")
+           label="$A_{ij}=0$ (ignored)")
     ax.bar(x, inter, bottom=zero_counts, color="0.58", edgecolor="black", linewidth=0.6,
            label="$0<A_{ij}<1$")
     ax.bar(x, one_counts, bottom=np.array(zero_counts) + np.array(inter), color="0.20",
-           edgecolor="black", linewidth=0.6, label="$A_{ij}=1$ (véto plein)")
+           edgecolor="black", linewidth=0.6, label="$A_{ij}=1$ (full veto)")
     ax.set_xticks(x)
     ax.set_xticklabels(["init."] + [str(e) for e in range(1, len(zero_counts))])
-    ax.set_xlabel("époque (init. = poids tirés au hasard, avant le premier meet)")
-    ax.set_ylabel("nombre de poids de véto")
+    ax.set_xlabel("epoch (init. = random weights, before the first meet)")
+    ax.set_ylabel("number of veto weights")
     ax.set_ylim(0, d * 1.24)                     # headroom for the legend
     ax.grid(alpha=0.2, axis="y")
     ax.legend(frameon=False, loc="upper center", ncol=3, columnspacing=1.2,
@@ -167,8 +167,8 @@ def _inconsistent_cluster(tr):
     Delta = 0, in the latest epoch that has one, or None."""
     V, y = tr["V"], tr["y"]
     best = None
-    for e in range(len(tr["grappes"]))[::-1]:                  # last epoch first
-        for i, G in enumerate(tr["grappes"][e]):
+    for e in range(len(tr["clusters"]))[::-1]:                  # last epoch first
+        for i, G in enumerate(tr["clusters"][e]):
             if len(G) == 0:
                 continue
             A0 = greatest(V[G], 1.0 - y[G])                    # meet at Delta = 0
@@ -185,16 +185,16 @@ def figure_3():
     tr = first_layer_trace("monk2")
     found = _inconsistent_cluster(tr)
     if found is None:
-        print("   Aucune grappe incohérente sur MONK-2 → repli sur BCW (jeu réel bruité).")
+        print("   No inconsistent cluster on MONK-2: falling back to BCW (noisy real dataset).")
         tr = first_layer_trace("bcw")
         found = _inconsistent_cluster(tr)
         if found is None:
-            raise RuntimeError("aucune grappe incohérente trouvée, ni sur MONK-2 ni sur BCW")
+            raise RuntimeError("no inconsistent cluster found, neither on MONK-2 nor on BCW")
     e, i, G = found
     V, y = tr["V"], tr["y"]
     Vc, yc = V[G], y[G]
-    print(f"\n   Grappe tracée : jeu {tr['nom']}, époque {e + 1}, unité u{i}, "
-          f"{len(G)} positifs — système INCOHÉRENT à Δ = 0.")
+    print(f"\n   Plotted cluster: dataset {tr['name']}, epoch {e + 1}, unit u{i}, "
+          f"{len(G)} positives, system inconsistent at Δ = 0.")
 
     # E(Delta): largest excess over `y`, on all examples, of the meet of the cluster with its
     # targets on `mmp` relaxed to `min(1 - y + Delta, 1)`
@@ -208,20 +208,20 @@ def figure_3():
     _, dstar = clause_chebyshev(Vc, yc, V, y, 1.0)             # bisection used by the model
     print(f"   Δ* = {dstar:.6f}   (E(0) = {curve[0]:.3f}, E(Δ*) = {E(dstar):.3f})")
     if np.allclose(curve, 1.0 - grid, atol=1e-9):
-        print("   Note : sur ce jeu BINAIRE, E(Δ) vaut exactement 1 − Δ (les poids ne prennent")
-        print("   que les valeurs 1 et Δ, donc l'activation sur un négatif non couvert vaut 1 − Δ),")
-        print("   d'où l'intersection avec la bissectrice en Δ* = 1/2 exactement.")
+        print("   Note: on this binary dataset, E(Δ) is exactly 1 − Δ (the weights only take")
+        print("   the values 1 and Δ, so the activation on an uncovered negative is 1 − Δ),")
+        print("   hence the intersection with the diagonal at exactly Δ* = 1/2.")
 
     fig, ax = plt.subplots(figsize=(5.0, 3.2))
-    ax.plot(grid, curve, color="0.05", linewidth=1.4, label=r"débordement $E(\Delta)$")
+    ax.plot(grid, curve, color="0.05", linewidth=1.4, label=r"overshoot $E(\Delta)$")
     ax.plot(grid, grid, color="0.55", linewidth=1.0, linestyle="--",
-            label=r"première bissectrice $E = \Delta$")
+            label=r"diagonal $E = \Delta$")
     ax.plot([dstar], [dstar], marker="o", markersize=6, markerfacecolor="white",
             markeredgecolor="black", markeredgewidth=1.2, linestyle="none",
             label=rf"$\Delta^* = {dstar:.3f}$")
     ax.axvline(dstar, color="0.55", linewidth=0.7, linestyle=":")
     ax.set_xlabel(r"$\Delta$")
-    ax.set_ylabel("débordement")
+    ax.set_ylabel("overshoot")
     ax.set_xlim(0, 1)
     ax.set_ylim(0, max(1.0, curve.max()) * 1.02)
     ax.grid(alpha=0.2)
@@ -240,25 +240,25 @@ def figure_4():
     n_before = np.array([int((before.A[k] > TOL).sum()) for k in range(len(before.A))])
     after = copy.deepcopy(before).prune(Xtr, ytr, criterion=V2Delta.CRITERION, quick=False)
     n_after = np.array([int((after.A[k] > TOL).sum()) for k in range(len(after.A))])
-    print(f"\n   BCW, graine 0 ({time.perf_counter() - t0:.1f}s) : "
-          f"{len(n_before)} clauses avant élagage ({n_before.mean():.2f} littéraux/clause, "
-          f"médiane {np.median(n_before):.0f}, max {n_before.max()}) → "
-          f"{len(n_after)} clauses après ({n_after.mean():.2f} littéraux/clause, "
-          f"médiane {np.median(n_after):.0f}, max {n_after.max()}).")
-    print(f"   Exactitude en test : {np.mean(before.predict(Xte) == yte):.3f} avant, "
-          f"{np.mean(after.predict(Xte) == yte):.3f} après.")
+    print(f"\n   BCW, seed 0 ({time.perf_counter() - t0:.1f}s): "
+          f"{len(n_before)} clauses before pruning ({n_before.mean():.2f} literals/clause, "
+          f"median {np.median(n_before):.0f}, max {n_before.max()}), "
+          f"{len(n_after)} clauses after ({n_after.mean():.2f} literals/clause, "
+          f"median {np.median(n_after):.0f}, max {n_after.max()}).")
+    print(f"   Test accuracy: {np.mean(before.predict(Xte) == yte):.3f} before, "
+          f"{np.mean(after.predict(Xte) == yte):.3f} after.")
 
     hi = int(max(n_before.max(), n_after.max()))
     step = max(1, int(np.ceil((hi + 1) / 24.0)))          # about 24 bins whatever `hi`
     bins = np.arange(-0.5, hi + step + 0.5, step)
     fig, ax = plt.subplots(figsize=(5.4, 3.2))
     ax.hist(n_before, bins=bins, color="0.75", edgecolor="black", linewidth=0.7,
-            hatch="//", alpha=0.85, label=f"avant ({len(n_before)} clauses)")
+            hatch="//", alpha=0.85, label=f"before ({len(n_before)} clauses)")
     ax.hist(n_after, bins=bins, color="white", edgecolor="black", linewidth=0.9,
-            hatch="\\\\", alpha=0.85, label=f"après ({len(n_after)} clauses)")
-    ax.set_xlabel("nombre de littéraux par clause"
-                  + (f" (classes de {step})" if step > 1 else ""))
-    ax.set_ylabel("nombre de clauses")
+            hatch="\\\\", alpha=0.85, label=f"after ({len(n_after)} clauses)")
+    ax.set_xlabel("number of literals per clause"
+                  + (f" (bins of {step})" if step > 1 else ""))
+    ax.set_ylabel("number of clauses")
     ax.set_xlim(-0.5, hi + step - 0.5)
     ax.grid(alpha=0.2, axis="y")
     ax.legend(frameon=False)
@@ -270,28 +270,28 @@ def figure_4():
 def figure_5():
     """cost matrices, first and last epoch (MONK-2)"""
     tr = first_layer_trace("monk2")
-    C1, CN = tr["couts"][0], tr["couts"][-1]
+    C1, CN = tr["costs"][0], tr["costs"][-1]
     # rows of both maps are sorted on the last one: cheapest unit, then that cost
     order = np.lexsort((CN.min(axis=1), CN.argmin(axis=1)))
     C1, CN = C1[order], CN[order]
     vmin = float(min(C1.min(), CN.min()))
     vmax = float(max(C1.max(), CN.max()))
-    print(f"\n   Coûts : {C1.shape[0]} positifs × {C1.shape[1]} unités, échelle commune "
-          f"[{vmin:.3f}, {vmax:.3f}] ; moyenne époque 1 = {C1.mean():.3f}, "
-          f"époque {len(tr['couts'])} = {CN.mean():.3f} ; "
-          f"unités distinctes gagnantes : {len(np.unique(tr['couts'][0].argmin(axis=1)))} → "
+    print(f"\n   Costs: {C1.shape[0]} positives × {C1.shape[1]} units, common scale "
+          f"[{vmin:.3f}, {vmax:.3f}]; mean at epoch 1 = {C1.mean():.3f}, "
+          f"at epoch {len(tr['costs'])} = {CN.mean():.3f}; "
+          f"distinct winning units: {len(np.unique(tr['costs'][0].argmin(axis=1)))} then "
           f"{len(np.unique(CN.argmin(axis=1)))}.")
 
     fig, axs = plt.subplots(1, 2, figsize=(6.4, 3.4), sharey=True)
-    for ax, M, tag in zip(axs, (C1, CN), (1, len(tr["couts"]))):
+    for ax, M, tag in zip(axs, (C1, CN), (1, len(tr["costs"]))):
         im = ax.imshow(M, cmap="Greys", vmin=vmin, vmax=vmax, aspect="auto",
                        interpolation="nearest")
-        ax.set_xlabel(f"unités — époque {tag}")
+        ax.set_xlabel(f"units, epoch {tag}")
         ax.grid(False)
-    axs[0].set_ylabel("exemples positifs\n(triés par unité de coût minimal)")
+    axs[0].set_ylabel("positive examples\n(sorted by lowest-cost unit)")
     fig.tight_layout(rect=(0.0, 0.0, 0.88, 1.0))
     cax = fig.add_axes((0.90, 0.18, 0.025, 0.66))
-    fig.colorbar(im, cax=cax, label=r"coût (débordement à $\Delta = 0$)")
+    fig.colorbar(im, cax=cax, label=r"cost (overshoot at $\Delta = 0$)")
     return save_figure(fig, "fig_costs.pdf")
 
 
@@ -312,20 +312,20 @@ def main():
     products = []
     for num in cfg.figures:
         function = FIGURES[num]
-        print(f"\n=== FIGURE {num} — {function.__doc__ or function.__name__} ".ljust(90, "="))
+        print(f"\n=== Figure {num}: {function.__doc__ or function.__name__} ".ljust(90, "="))
         try:
             products.append(function())
         except Exception:                       # a failing figure does not stop the others
-            print(f"   !! FIGURE {num} A ÉCHOUÉ :")
+            print(f"   !! Figure {num} failed:")
             traceback.print_exc()
 
     print("\n" + "=" * 90)
-    print("Fichiers réellement produits :")
+    print("Files actually written:")
     for path in products:
         if os.path.exists(path):
-            print(f"   {os.path.relpath(path):32s} {os.path.getsize(path) / 1024:8.1f} Kio")
+            print(f"   {os.path.relpath(path):32s} {os.path.getsize(path) / 1024:8.1f} KiB")
         else:
-            print(f"   {os.path.relpath(path):32s} MANQUANT")
+            print(f"   {os.path.relpath(path):32s} missing")
     print(f"({len(products)}/{len(cfg.figures)} figures)")
     return 0
 

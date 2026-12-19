@@ -2,7 +2,7 @@
 
 > **Note (December 2026).** Design note written during the internship, left as it was. The paths it cites predate the restructuring of the repository: `benchmark.py` became `experiments/split_benchmark.py`, `cv_benchmark.py` became `experiments/cv_benchmark.py`, `piste_profondeur.py` became `experiments/free_switch.py`. Its figures use a 50/50 split; those of the report, in cross-validation, are in `results/CV_BENCHMARK.md`.
 
-`models/v2/credit_delta.py` · `m.prune(X)` · `m.rules(alpha)` · `m.couverture(X, y)` · `m.fidelite_lecture(X)`
+`models/v2/credit_delta.py` · `m.prune(X)` · `m.rules(alpha)` · `m.coverage(X, y)` · `m.rule_fidelity(X)`
 
 The model comes out of the meet with clauses of 12 to 46 literals, many of which refer to units of
 the hidden layer. This document describes how we get from there to short, exact and verified
@@ -23,7 +23,7 @@ Before any processing, seed 0:
 | BCW | 32/32 | 22 | 42.6 | 10 |
 
 MONK-1 is `(a1=a2) OR (a5=1)`, with **two literals per term**. We produce 13.6, with duplicates
-and unreadable terms such as `¬u7 ET ¬u11 ET u2`. There are two separate problems: the clauses are
+and unreadable terms such as `¬u7 AND ¬u11 AND u2`. There are two separate problems: the clauses are
 too long (pruning) and they are written in the wrong vocabulary (rule extraction).
 
 ---
@@ -153,7 +153,7 @@ definition of overfitting.
 
 **The fast pass costs .002**, entirely on BCW (.906 against .915): by making the matrix sparser
 before the greedy procedure, it leads it to another local optimum, slightly worse. It remains available
-(`rapide=True`) when time matters most (×3.2 on MONK-1), but it is not the default.
+(`quick=True`) when time matters most (×3.2 on MONK-1), but it is not the default.
 
 **The support thresholds are of no use**: at 3 the effect is neutral, at 10 it destroys MONK-2
 (from .898 to .750). Its low-coverage rules are not noise: they are the rare terms of "exactly
@@ -186,7 +186,7 @@ u7   ·   x11   ·   u22   ·   u31
 Hence rules in the form of an AND/OR tree over the input literals. MONK-1 becomes:
 
 ```
-x0 ET x3   ·   x1 ET x4   ·   x2 ET x5   ·   x11
+x0 AND x3   ·   x1 AND x4   ·   x2 AND x5   ·   x11
    a1=a2=1       a1=a2=2       a1=a2=3      a5=1
 ```
 
@@ -213,12 +213,12 @@ where `v_j` is an input literal, a `u_p` (which recurses on the second predicate
 > one looks at by default.
 
 The family is nested: the higher `α`, the stricter the conditions. On BCW, a conjunct
-`(x20 ET x26)` appears only from `α = 0.7` upward: it counts only above that level of certainty.
+`(x20 AND x26)` appears only from `α = 0.7` upward: it counts only above that level of certainty.
 This is what the "ceilings" of a single-threshold extraction were hiding.
 
 ---
 
-## 5. The fidelity check: `m.fidelite_lecture(X)`
+## 5. The fidelity check: `m.rule_fidelity(X)`
 
 **An explanation that is not checked is a paraphrase.** We re-evaluate the rules as they are read,
 in crisp logic, and compare with the decisions of the model.
@@ -234,7 +234,7 @@ explaining the model.
 
 ---
 
-## 6. Coverage and precision: `m.couverture(X, y)`
+## 6. Coverage and precision: `m.coverage(X, y)`
 
 A readable rule is not yet a reliable rule. For each one: how many examples it covers, and what
 share of them are positive. MONK-1:
@@ -242,9 +242,9 @@ share of them are positive. MONK-1:
 | coverage | precision | rule |
 |---|---|---|
 | 49 | 1.00 | `x11` |
-| 26 | 1.00 | `x1 ET x4` |
-| 25 | 1.00 | `x0 ET x3` |
-| 24 | 1.00 | `x2 ET x5` |
+| 26 | 1.00 | `x1 AND x4` |
+| 25 | 1.00 | `x0 AND x3` |
+| 24 | 1.00 | `x2 AND x5` |
 
 Sorted by coverage, not by `B`, which is 1.00 for almost all the rules and therefore
 discriminates nothing.
@@ -259,21 +259,21 @@ discriminates nothing.
 is on, and no third one joins it*:
 
 ```
-(a3_1 ET a6_1) ET (¬a1_1 OU ¬a6_1) ET (¬a2_1 OU ¬a3_1) ET (¬a3_1 OU ¬a5_1) ET (¬a4_1 OU ¬a6_1)
+(a3_1 AND a6_1) AND (¬a1_1 OR ¬a6_1) AND (¬a2_1 OR ¬a3_1) AND (¬a3_1 OR ¬a5_1) AND (¬a4_1 OR ¬a6_1)
         coverage 19 · precision 1.00
 ```
 
 **TTT**: the eight winning lines of tic-tac-toe:
 
 ```
-top-left_x    ET top-middle_x    ET top-right_x         top row
-middle-left_x ET middle-middle_x ET middle-right_x      middle row
-bottom-middle_x ET bottom-right_x SAUF SI …             bottom row
-bottom-left_x ET middle-left_x   ET top-left_x          left column
-bottom-middle_x ET middle-middle_x ET top-middle_x      middle column
-bottom-right_x ET middle-right_x ET top-right_x         right column
-¬bottom-right_o ET ¬middle-middle_o ET ¬top-left_o      diagonal
-¬bottom-left_o  ET ¬middle-middle_o ET ¬top-right_o     anti-diagonal
+top-left_x AND top-middle_x AND top-right_x             top row
+middle-left_x AND middle-middle_x AND middle-right_x    middle row
+bottom-middle_x AND bottom-right_x UNLESS …             bottom row
+bottom-left_x AND middle-left_x AND top-left_x          left column
+bottom-middle_x AND middle-middle_x AND top-middle_x    middle column
+bottom-right_x AND middle-right_x AND top-right_x       right column
+¬bottom-right_o AND ¬middle-middle_o AND ¬top-left_o    diagonal
+¬bottom-left_o AND ¬middle-middle_o AND ¬top-right_o    anti-diagonal
 ```
 
 The **diagonals come out in negative form**: "no `o` on the line" rather than "three `x`". This is

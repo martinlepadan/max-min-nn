@@ -23,9 +23,9 @@ DATASET_KEYS = ["xnor", "monk1", "ttt"]
 
 # Section B: the aggregator
 def section_b():
-    print("\n# §B — un mélange convexe de solutions n'est pas une solution\n")
+    print("\n# Section B: a convex mix of solutions is not a solution\n")
 
-    print("## B1. Contre-exemple minimal (vérifiable à la main)\n")
+    print("## B1. Minimal counter-example (can be checked by hand)\n")
     G = np.array([[1.0, 1.0]])
     y = np.array([0.6])
     b1, b2 = np.array([0.6, 0.0]), np.array([0.0, 0.6])
@@ -34,45 +34,45 @@ def section_b():
     def output(b):
         return float(mmp_batch(b[None, :], G).ravel()[0])
 
-    print("Système à UNE équation et DEUX inconnues :   `max( min(b₁,1) , min(b₂,1) ) = 0.6`")
-    print("c'est-à-dire simplement   `max(b₁, b₂) = 0.6`.\n")
-    print("| `b` | `max(b₁,b₂)` | cible | solution ? |")
+    print("System of one equation in two unknowns:   `max( min(b₁,1) , min(b₂,1) ) = 0.6`")
+    print("that is, simply   `max(b₁, b₂) = 0.6`.\n")
+    print("| `b` | `max(b₁,b₂)` | target | solution? |")
     print("|---|---|---|---|")
     for caption, b in (("b¹ = (0.6, 0.0)", b1), ("b² = (0.0, 0.6)", b2),
                    ("**(b¹+b²)/2 = (0.3, 0.3)**", mid_b)):
         s = output(b)
-        print(f"| {caption} | {s:.1f} | {y[0]:.1f} | {'OUI' if abs(s - y[0]) < 1e-12 else '**NON**'} |")
-    print("\n**Deux solutions exactes dont la moyenne n'en est pas une.** L'ensemble des solutions")
-    print("d'un système max-min n'est donc PAS CONVEXE — c'est une réunion de faces, pas un convexe.")
-    print("Toute règle de mise à jour par combinaison convexe est par conséquent sans fondement :")
-    print("elle peut sortir de l'ensemble des solutions même en partant de deux solutions exactes.")
+        print(f"| {caption} | {s:.1f} | {y[0]:.1f} | {'yes' if abs(s - y[0]) < 1e-12 else 'no'} |")
+    print("\nThese are two exact solutions whose mean is not a solution. The solution set of a")
+    print("max-min system is therefore not convex: it is a union of faces, not a convex set.")
+    print("An update rule that takes a convex combination therefore has no basis:")
+    print("it can leave the solution set even when it starts from two exact solutions.")
 
-    print("\n## B2. Ce que dit le théorème, et ce que fait V2\n")
-    print("**Théorème (Sanchez, 1976).** Le système `Γ ∘ b = y` est cohérent si et seulement si")
-    print("`b* = min_n impl(Γ_n, y_n)` en est solution ; `b*` est alors la PLUS GRANDE solution.")
-    print("Autrement dit : la bonne agrégation des solutions par équation est le **`min`**, et lui seul.\n")
-    print("**Ce que fait V2** (`common/network_v2.py`, `_step1_weights`) :\n")
-    print("```\na_new = impl(x, cible)                 # la plus grande solution DE CET EXEMPLE — correct")
-    print("A     = (1 − λ)·A + λ·a_new            # agrégation par mélange convexe — hors théorème\n```")
-    print("Le premier terme est juste, le second remplace un `min` par une moyenne mobile.")
+    print("\n## B2. What the theorem says, and what V2 does\n")
+    print("**Theorem (Sanchez, 1976).** The system `Γ ∘ b = y` is consistent if and only if")
+    print("`b* = min_n impl(Γ_n, y_n)` is a solution of it; `b*` is then the greatest solution.")
+    print("In other words, the right way to aggregate the per-equation solutions is the `min`, and nothing else.\n")
+    print("**What V2 does** (`common/network_v2.py`, `_step1_weights`):\n")
+    print("```\na_new = impl(x, target)                # the greatest solution of this example: correct")
+    print("A     = (1 − λ)·A + λ·a_new            # aggregation by convex mix: outside the theorem\n```")
+    print("The first line is correct, the second replaces a `min` with a moving average.")
 
-    print("\n## B3. Vérification statistique, sur des systèmes COHÉRENTS PAR CONSTRUCTION\n")
-    print("Protocole, pour chaque système : on tire `Γ ~ U[0,1]^(N×W)` et une solution `true_b ~ U[0,1]^W`,")
-    print("puis on POSE `y := Γ ∘ true_b`. Le système admet donc au moins une solution, par construction —")
-    print("aucun échec ne peut être imputé à une incohérence. On calcule ensuite la plus grande solution")
-    print("de chaque ÉQUATION prise seule, `S_n = impl(Γ_n, y_n)`, puis on les agrège, et on teste si le")
-    print("résultat vérifie les `N` équations à `1e-9` près.\n")
-    print("| taille `N × W` | `min` (Sanchez) | moyenne | médiane | `max` | **règle de V2** (λ=0.5 séquentiel) |")
+    print("\n## B3. Statistical check, on systems that are consistent by construction\n")
+    print("Protocol, for each system: draw `Γ ~ U[0,1]^(N×W)` and a solution `true_b ~ U[0,1]^W`,")
+    print("then set `y := Γ ∘ true_b`. The system therefore has at least one solution, by construction,")
+    print("so no failure can be blamed on an inconsistency. Next, compute the greatest solution")
+    print("of each equation taken alone, `S_n = impl(Γ_n, y_n)`, aggregate them, and test whether the")
+    print("result satisfies the `N` equations to within `1e-9`.\n")
+    print("| size `N × W` | `min` (Sanchez) | mean | median | `max` | V2 rule (λ=0.5, sequential) |")
     print("|---|---|---|---|---|---|")
     for N, W in ((5, 3), (20, 6), (50, 12), (100, 20)):
         rng = np.random.default_rng(0)
-        ok = {k: 0 for k in ("min", "moy", "med", "max", "v2")}
+        ok = {k: 0 for k in ("min", "mean", "med", "max", "v2")}
         n_trials = 300
         for _ in range(n_trials):
             G = rng.random((N, W))
             y = mmp_batch(rng.random(W)[None, :], G).ravel()
             S = impl(G, y[:, None])
-            cands = {"min": S.min(axis=0), "moy": S.mean(axis=0),
+            cands = {"min": S.min(axis=0), "mean": S.mean(axis=0),
                      "med": np.median(S, axis=0), "max": S.max(axis=0)}
             b = np.ones(W)
             for n in range(N):                       # the V2 rule: sequential moving average
@@ -81,14 +81,14 @@ def section_b():
             for k, c in cands.items():
                 if np.abs(mmp_batch(c[None, :], G).ravel() - y).max() <= 1e-9:
                     ok[k] += 1
-        print(f"| {N} × {W} | **{ok['min']}/{n_trials}** | {ok['moy']}/{n_trials} | "
-              f"{ok['med']}/{n_trials} | {ok['max']}/{n_trials} | **{ok['v2']}/{n_trials}** |")
-    print("\nLe `min` résout **tous** les systèmes, à toute taille — c'est le théorème, et cette ligne")
-    print("sert surtout de contrôle que le protocole est correct. Les autres agrégations n'en résolvent")
-    print("**aucun dès `20×6`**. Sur les tout petits systèmes (`5×3`) elles en attrapent 1 à 6 sur 300 :")
-    print("des cas dégénérés où toutes les équations pointent la même coordonnée et où la moyenne")
-    print("coïncide avec le `min`. Ce résidu disparaît dès qu'il y a de quoi se contredire, et il ne")
-    print("dépend pas de `λ` — la ligne « règle de V2 » est la règle du dépôt, exactement.")
+        print(f"| {N} × {W} | **{ok['min']}/{n_trials}** | {ok['mean']}/{n_trials} | "
+              f"{ok['med']}/{n_trials} | {ok['max']}/{n_trials} | {ok['v2']}/{n_trials} |")
+    print("\nThe `min` solves all the systems, at every size. This is the theorem, and that column")
+    print("mainly serves to check that the protocol is correct. The other aggregations solve")
+    print("none from `20×6` on. On the very small systems (`5×3`) they solve 1 to 6 out of 300:")
+    print("degenerate cases where all the equations point to the same coordinate and the mean")
+    print("coincides with the `min`. This residue disappears as soon as the equations can contradict")
+    print("each other, and it does not depend on `λ`: the V2 rule column is exactly the rule of the repository.")
 
 
 # Section A: the credit
@@ -117,9 +117,9 @@ def _received_targets(key, W=32, seed=0):
 def _cover(L, y, W, mode, seed=0):
     """One AND layer learned by the meet; `mode` sets which unit answers for which positive.
 
-    `uniforme`        every unit absorbs every positive (common target, the V2 case)
-    `aleatoire`       each positive goes to one unit drawn at random (control)
-    `responsabilite`  each positive not yet covered goes to the first unit whose activation
+    `uniform`         every unit absorbs every positive (common target, the V2 case)
+    `random`          each positive goes to one unit drawn at random (control)
+    `responsibility`  each positive not yet covered goes to the first unit whose activation
                       stays `<= y` on every example after absorbing it, else to a new unit
 
     Returns `(A, U)`."""
@@ -142,7 +142,7 @@ def _cover(L, y, W, mode, seed=0):
         if mode == "uniform":
             for i in range(W):
                 assign(i, np.minimum(A[i], loc))
-        elif mode == "aleatoire":
+        elif mode == "random":
             i = int(rng.integers(W))
             assign(i, np.minimum(A[i], loc))
         else:
@@ -163,51 +163,51 @@ def _cover(L, y, W, mode, seed=0):
 
 
 def section_a(seeds):
-    print("\n# §A — la cible rétropropagée ne répartit pas le travail\n")
+    print("\n# Section A: the back-propagated target does not split the work\n")
 
-    print("## A1. Le fait : combien de cibles distinctes les neurones reçoivent-ils ?\n")
-    print("On instrumente la passe arrière de `V2Net` telle qu'elle est écrite, sur une couche de 32")
-    print("neurones, et on lit la cible que chacun reçoit pour un même exemple.\n")
-    print("| jeu | cibles DISTINCTES pour 32 neurones (médiane) | part des cibles égales à `y` |")
+    print("## A1. The fact: how many distinct targets do the neurons receive?\n")
+    print("The backward pass of `V2Net` is instrumented as it is written, on a layer of 32")
+    print("neurons, and the target that each neuron receives for the same example is read.\n")
+    print("| dataset | distinct targets for 32 neurons (median) | share of targets equal to `y` |")
     print("|---|---|---|")
     for k in DATASET_KEYS:
         d, share = _received_targets(k)
-        print(f"| {DATASETS[k][0]} | **{d} / 32** | **{100*share:.0f} %** |")
-    print("\nÀ lire précisément, et sans généraliser au-delà de la mesure :")
-    print("* sur **MONK-1 et TTT**, les 32 neurones reçoivent **une seule et même valeur** de cible.")
-    print("  La passe arrière ne dit littéralement à personne de quoi il est responsable.")
-    print("* sur **XNOR** elle différencie un peu (12 valeurs pour 32 neurones) — la cible y est")
-    print("  graduée, donc l'inversion produit des valeurs variées. L'argument de cette section porte")
-    print("  donc pleinement sur les jeux à cible binaire ; l'échec de XNOR a une autre cause déjà")
-    print("  identifiée (l'effondrement de la plus grande solution sur cible graduée, cf. D1).")
+        print(f"| {DATASETS[k][0]} | {d} / 32 | {100*share:.0f}% |")
+    print("\nRead this precisely, without generalizing beyond what was measured:")
+    print("* on MONK-1 and TTT, the 32 neurons receive one and the same target value.")
+    print("  The backward pass tells no neuron what it is responsible for.")
+    print("* on XNOR it differentiates a little (12 values for 32 neurons): the target there is")
+    print("  graded, so the inversion produces varied values. The argument of this section therefore")
+    print("  applies fully to the datasets with a binary target; the failure on XNOR has another cause,")
+    print("  already identified (the collapse of the greatest solution on a graded target, see D1).")
 
-    print("\n## A2. La conséquence, d'abord prouvée puis mesurée\n")
-    print("**Proposition.** Si les `W` unités reçoivent la même suite de cibles et sont mises à jour par")
-    print("le meet, alors après avoir vu les exemples `1..N` chacune vaut `A_i = min(A_i⁰, G)` avec")
-    print("`G = min_n impl(ℓ_n, 1−y_n)` le meet GLOBAL, **le même pour toutes**. Chaque unité est donc")
-    print("un sur-ensemble de contraintes de `G` : elles ne peuvent pas couvrir deux régions différentes.")
-    print("Partant du neutre (`A⁰ = 1`), elles sont même toutes **identiques**.\n")
-    print("Vérification, `W = 32` :\n")
-    print("| jeu | unités DISTINCTES sous cible commune | sous responsabilité |")
+    print("\n## A2. The consequence, first proved, then measured\n")
+    print("**Proposition.** If the `W` units receive the same sequence of targets and are updated by")
+    print("the meet, then after seeing examples `1..N` each one equals `A_i = min(A_i⁰, G)` with")
+    print("`G = min_n impl(ℓ_n, 1−y_n)` the global meet, the same for all of them. Each unit is therefore")
+    print("a superset of the constraints of `G`: they cannot cover two different regions.")
+    print("Starting from the neutral element (`A⁰ = 1`), they are even all identical.\n")
+    print("Check, `W = 32`:\n")
+    print("| dataset | distinct units under a common target | under responsibility |")
     print("|---|---|---|")
     for k in DATASET_KEYS:
         Xtr, ytr, _, _ = DATASETS[k][1](0)
         L = literals(np.asarray(Xtr, float))
         yv = np.asarray(ytr, float).ravel()
         Au, _ = _cover(L, yv, 32, "uniform")
-        Ar, _ = _cover(L, yv, 32, "responsabilite")
-        print(f"| {DATASETS[k][0]} | **{len(np.unique(np.round(Au, 9), axis=0))} / 32** | "
+        Ar, _ = _cover(L, yv, 32, "responsibility")
+        print(f"| {DATASETS[k][0]} | {len(np.unique(np.round(Au, 9), axis=0))} / 32 | "
               f"{len(np.unique(np.round(Ar, 9), axis=0))} / 32 |")
 
-    print("\n## A3. L'expérience à facteur unique\n")
-    print("Tout est tenu FIXE — architecture `[2n, 32, 1]`, `b = (0,1)`, littéraux, agrégation par le")
-    print("meet, tête de Chebyshev, une seule passe. **Seule change la règle qui attribue les exemples.**")
-    print("La troisième ligne est le contrôle qui compte : répartir au hasard, ce n'est pas répartir.\n")
-    print("| règle d'attribution | " + " | ".join(DATASETS[k][0] for k in DATASET_KEYS) + " |")
+    print("\n## A3. The single-factor experiment\n")
+    print("Everything is held fixed: architecture `[2n, 32, 1]`, `b = (0,1)`, literals, aggregation by the")
+    print("meet, Chebyshev head, a single pass. Only the rule that assigns the examples changes.")
+    print("The random-assignment row is the control that matters: splitting at random does not split the work.\n")
+    print("| assignment rule | " + " | ".join(DATASETS[k][0] for k in DATASET_KEYS) + " |")
     print("|" + "---|" * (len(DATASET_KEYS) + 1))
-    for caption, mode in (("cible commune à toutes les unités (V2)", "uniform"),
-                      ("attribution ALÉATOIRE (contrôle)", "aleatoire"),
-                      ("**responsabilité** (1re unité fidèle)", "responsabilite")):
+    for caption, mode in (("common target for all units (V2)", "uniform"),
+                      ("random assignment (control)", "random"),
+                      ("**responsibility** (first faithful unit)", "responsibility")):
         cells = []
         for k in DATASET_KEYS:
             _, loader, task, _ = DATASETS[k]
@@ -222,10 +222,10 @@ def section_a(seeds):
                 v.append(score(task, yte, m.predict_proba(Xte)))
             cells.append(f"{np.median(v):+.3f}")
         print(f"| {caption} | " + " | ".join(cells) + " |", flush=True)
-    print("\nLa capacité n'est pas en cause : c'est la MÊME architecture, le MÊME neurone et le MÊME")
-    print("agrégateur sur les trois lignes. Seule l'attribution des exemples change, et elle fait tout")
-    print("l'écart. L'attribution aléatoire montre en outre qu'il ne suffit pas de répartir : il faut")
-    print("répartir en gardant chaque groupe cohérent, ce que fait le test de fidélité.")
+    print("\nCapacity is not the issue: the three rows use the same architecture, the same neuron and the")
+    print("same aggregator. Only the assignment of the examples changes, and it accounts for the whole")
+    print("gap. Random assignment also shows that splitting the examples is not enough: each group")
+    print("must stay consistent, which is what the fidelity test ensures.")
 
 
 def main():

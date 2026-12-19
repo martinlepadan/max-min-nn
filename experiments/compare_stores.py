@@ -1,6 +1,6 @@
 """Compare two `cv_benchmark` stores cell by cell (regression check).
 
-    python -m experiments.cv_benchmark --blocks banc --store /tmp/verif.json --out /tmp/verif.md
+    python -m experiments.cv_benchmark --blocks benchmark --store /tmp/verif.json --out /tmp/verif.md
     python -m experiments.compare_stores results/cv_benchmark.json /tmp/verif.json
 
 Only cells present in both stores are compared. Timings (field `times`, block `timing`) are
@@ -23,10 +23,10 @@ def read(path):
 def differences(a, b):
     """Return the names of the fields on which two cells differ."""
     if not (a.get("ok") and b.get("ok")):
-        return [] if a.get("ok") == b.get("ok") else ["état (une des deux est en erreur)"]
+        return [] if a.get("ok") == b.get("ok") else ["status (one of the two failed)"]
     va, vb = a["v"], b["v"]
     if not isinstance(va, dict) or not isinstance(vb, dict):
-        return [] if va == vb else ["valeur"]
+        return [] if va == vb else ["value"]
     fields = sorted((set(va) | set(vb)) - IGNORED_FIELDS)
     return [c for c in fields if va.get(c) != vb.get(c)]
 
@@ -46,12 +46,12 @@ def main():
         fields = differences(reference[key], candidate[key])
         if fields:
             gaps += 1
-            print(f"DIFFÈRE    {key}   sur : {', '.join(fields)}")
+            print(f"differs    {key}   on: {', '.join(fields)}")
 
-    print(f"{len(shared)} cellule(s) comparée(s), {len(shared) - gaps} identique(s), "
-          f"{gaps} différente(s)")
+    print(f"{len(shared)} cell(s) compared, {len(shared) - gaps} identical, "
+          f"{gaps} different")
     if missing:
-        print(f"{len(missing)} cellule(s) du candidat absente(s) de la référence (non comparées)")
+        print(f"{len(missing)} cell(s) of the candidate missing from the reference (not compared)")
     return 1 if gaps else 0
 
 

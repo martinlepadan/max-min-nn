@@ -138,8 +138,8 @@ def main():
             print(f"ok      {name}")
         except AssertionError as exc:
             failures += 1
-            print(f"ÉCHEC   {name}  {exc}")
-    print(f"\n{len(tests) - failures}/{len(tests)} contrôles passés")
+            print(f"failed  {name}  {exc}")
+    print(f"\n{len(tests) - failures}/{len(tests)} checks passed")
     return 1 if failures else 0
 
 

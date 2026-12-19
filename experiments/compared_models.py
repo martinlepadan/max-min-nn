@@ -44,11 +44,11 @@ def fit_cartcv(Xtr, ytr, task, seed):
 
 # key: (column label, fitting function, takes the raw features)
 MODELS = {
-    "v2d":      ("V2-Δ",             fit_v2d,      False),
-    "v1":       ("V1 (fondateur)",   fit_v1,       False),
-    "v2":       ("V2 (fondateur)",   fit_v2,       False),
-    "cart":     ("CART (défaut)",    fit_cart,     True),
-    "cartcv":   ("CART (prof. VC)",  fit_cartcv,   True),
+    "v2d":      ("V2-Δ",              fit_v2d,      False),
+    "v1":       ("V1 (as published)", fit_v1,       False),
+    "v2":       ("V2 (as published)", fit_v2,       False),
+    "cart":     ("CART (default)",    fit_cart,     True),
+    "cartcv":   ("CART (CV depth)",   fit_cartcv,   True),
 }
 # Default order. `cartcv` is available through `--models cartcv`.
 MODEL_ORDER = ["v2d", "v1", "v2", "cart"]

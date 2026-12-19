@@ -3,11 +3,12 @@
     python -m experiments.result_figures                      # every figure that has its data
     python -m experiments.result_figures --figures models pruning
 
-    models    fig_results_models.pdf    the four models on the five datasets of the report
-    pruning   fig_results_pruning.pdf   units, literals and score before and after pruning
-    real      fig_results_real.pdf      V2-Delta against CART on the six real datasets
+    models    fig_results_models    the four models on the five datasets of the report
+    pruning   fig_results_pruning   units, literals and score before and after pruning
+    real      fig_results_real      V2-Delta against CART on the six real datasets
 
-A figure whose cells are missing from the store is skipped.
+Each figure is written as a PDF and as a PNG (the README shows the PNG). A figure whose cells
+are missing from the store is skipped.
 """
 import argparse
 import os
@@ -143,9 +144,9 @@ def figure_pruning(store):
     return fig
 
 
-FIGURES = {"models": ("fig_results_models.pdf", figure_models),
-           "pruning": ("fig_results_pruning.pdf", figure_pruning),
-           "real": ("fig_results_real.pdf", figure_real)}
+FIGURES = {"models": ("fig_results_models", figure_models),
+           "pruning": ("fig_results_pruning", figure_pruning),
+           "real": ("fig_results_real", figure_real)}
 
 
 def main():
@@ -160,15 +161,16 @@ def main():
     store = Store(args.store, args.prefix)
     os.makedirs(args.out, exist_ok=True)
     for name in args.figures:
-        filename, draw = FIGURES[name]
+        stem, draw = FIGURES[name]
         fig = draw(store)
         if fig is None:
             print(f"{name}: cells missing from the store, skipped")
             continue
-        path = os.path.join(args.out, filename)
-        fig.savefig(path)
+        path = os.path.join(args.out, stem)
+        fig.savefig(path + ".pdf")
+        fig.savefig(path + ".png", dpi=200)
         plt.close(fig)
-        print(f"{name}: {path}")
+        print(f"{name}: {path}.pdf and .png")
 
 
 if __name__ == "__main__":

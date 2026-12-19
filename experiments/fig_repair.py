@@ -25,7 +25,7 @@ plt.rcParams.update({"font.family": "serif", "font.size": 9})
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 W, E, K = 32, 5, 2
-INPUT_KIND = {"xnor": "gradué", "monk2": "indicatrices"}
+INPUT_KIND = {"xnor": "graded", "monk2": "indicators"}
 
 
 def literals(X):
@@ -52,9 +52,9 @@ def one_figure(dataset, input_kind, folder, seed=0):
     def solve(G):
         """Solve the clause of cluster `G` and return `(clause, regime)`.
 
-        `meet`: the meet exceeds no target. `relachee`: it does, and `1 - min y > 0` over the
+        `meet`: the meet exceeds no target. `relaxed`: it does, and `1 - min y > 0` over the
         cluster allows a relaxation; the meet is returned as is, the relaxation is not
-        computed here. `reparee`: blockers were removed from the cluster."""
+        computed here. `repaired`: blockers were removed from the cluster."""
         C, trimmed = list(G), False
         for _ in range(64):
             A = np.min(IMP[C], axis=0)
@@ -101,18 +101,18 @@ def one_figure(dataset, input_kind, folder, seed=0):
         Ute = np.array([active(A[i], Vte) for i in range(W)]).T
         scores.append(score(yte, np.array([mmp(Bt, Ute[m]) for m in range(len(Ute))])))
 
-        print(f"[{dataset}] époque {e+1} : {n_active} neurones actifs — "
-              + ", ".join(f"{r} {parts[r][-1]:.0f} %" for r in parts)
-              + f" — score {scores[-1]:.3f}", flush=True)
+        print(f"[{dataset}] epoch {e+1}: {n_active} active neurons: "
+              + ", ".join(f"{r} {parts[r][-1]:.0f}%" for r in parts)
+              + f"; score {scores[-1]:.3f}", flush=True)
 
     ep = np.arange(1, E + 1)
     fig, ax = plt.subplots(figsize=(6.2, 3.5))
-    for r, lab, mk, fc in [("meet", "MAJ direct", "o", "black"),
+    for r, lab, mk, fc in [("meet", "Direct meet", "o", "black"),
                            ("relaxed", "Chebyshev", "s", "white"),
-                           ("repaired", "Suppression", "^", "grey")]:
+                           ("repaired", "Removal", "^", "grey")]:
         ax.plot(ep, parts[r], "-", marker=mk, ms=4, color="black", markerfacecolor=fc, label=lab)
     ax.set_xlabel("epoch")
-    ax.set_ylabel("part des neurones actifs (%)")
+    ax.set_ylabel("share of active neurons (%)")
     ax.set_xticks(ep)
     ax.set_ylim(-3, 103)
     ax.grid(alpha=0.2)
@@ -147,7 +147,7 @@ def main():
         try:
             one_figure(dataset, INPUT_KIND[dataset], cfg.out, cfg.seed)
         except Exception:
-            print(f"[{dataset}] ÉCHEC :")
+            print(f"[{dataset}] failed:")
             traceback.print_exc()
 
 

@@ -340,7 +340,7 @@ The removed vetoes were overfitting. Price: fitting takes twice as long
 
 ## 6ter. Interpretability: flattening the rules onto the input literals
 
-Pruning alone is not enough: the rules stay in the form `u7 ET ¬u22`, opaque references to the
+Pruning alone is not enough: the rules stay in the form `u7 AND ¬u22`, opaque references to the
 units of the hidden layer. `rules()` **flattens** them, distinguishing the two directions of a
 veto:
 
@@ -349,13 +349,13 @@ veto:
 | veto on `¬u_m` | that unit `m` **turns on** | **substitution**: an AND of ANDs flattens |
 | veto on `u_m` | that it stays **off** | by De Morgan it is a disjunction: kept as an **exception** |
 
-Hence the form `requirements SAUF SI (…) OU (…)`, exact and readable. What it gives:
+Hence the form `requirements UNLESS (…) OR (…)`, exact and readable. What it gives:
 
-**MONK-1**: the true formula is `(a1=a2) OU (a5=1)`, that is four terms in one-hot encoding.
+**MONK-1**: the true formula is `(a1=a2) OR (a5=1)`, that is four terms in one-hot encoding.
 The model outputs exactly four, at every seed (standard deviation 0.000):
 
 ```
-x0 ET x3   ·   x1 ET x4   ·   x2 ET x5   ·   x11
+x0 AND x3   ·   x1 AND x4   ·   x2 AND x5   ·   x11
    a1=a2=1       a1=a2=2       a1=a2=3      a5=1
 ```
 
@@ -363,11 +363,11 @@ x0 ET x3   ·   x1 ET x4   ·   x2 ET x5   ·   x11
 *two are on, unless a third one is on too.*
 
 ```
-x0 ET x15 SAUF SI (x11 ET x15) OU (x15 ET x3) OU (x15 ET x6) OU (x0 ET x8)
+x0 AND x15 UNLESS (x11 AND x15) OR (x15 AND x3) OR (x15 AND x6) OR (x0 AND x8)
 ```
 
-**TTT**: winning lines of tic-tac-toe, three literals each: `x2 ET x5 ET x8`,
-`x11 ET x14 ET x17`.
+**TTT**: winning lines of tic-tac-toe, three literals each: `x2 AND x5 AND x8`,
+`x11 AND x14 AND x17`.
 
 ---
 

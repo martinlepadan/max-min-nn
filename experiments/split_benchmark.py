@@ -24,7 +24,7 @@ from models.cart.model import CARTBaseline
 
 def med_std(values):
     values = [v for v in values if v is not None and np.isfinite(v)]
-    return f"{np.median(values):.3f} ±{np.std(values):.3f}" if values else "—"
+    return f"{np.median(values):.3f} ±{np.std(values):.3f}" if values else "-"
 
 
 def evaluate(model, Xte, yte, task):
@@ -35,15 +35,15 @@ def evaluate(model, Xte, yte, task):
 
 
 def run(dataset_keys, model_keys, n_seeds, out_path=None):
-    lines = ["# Résultats — banc final", "",
-             f"Script : `experiments/banc.py` — {n_seeds} graines, split 50/50, médiane ± écart-type.",
-             "Régression : R² sur la sortie continue. Classification : accuracy "
-             "(balanced entre parenthèses sur BCW).",
-             "Le réseau max-min tourne avec ses DÉFAUTS et rien d'autre — aucun argument par jeu.",
-             "L'ajustement est chronométré seul (ni le chargement, ni la prédiction) : médiane des "
-             "graines, sur une seule machine et sans parallélisme, donc à lire en ordres de grandeur.",
+    lines = ["# Results: final benchmark", "",
+             f"Script: `experiments/split_benchmark.py`, {n_seeds} seeds, 50/50 split, median ± std.",
+             "Regression: R² on the continuous output. Classification: accuracy "
+             "(balanced accuracy in parentheses on BCW).",
+             "The max-min network runs with its defaults and nothing else: no per-dataset argument.",
+             "Only the fit is timed (neither loading nor prediction): median over the seeds, on a "
+             "single machine and without parallelism, so read the times as orders of magnitude.",
              "",
-             "| jeu | métrique | " + " | ".join(MODELS[m][0] for m in model_keys) + " |",
+             "| dataset | metric | " + " | ".join(MODELS[m][0] for m in model_keys) + " |",
              "|" + "---|" * (len(model_keys) + 2)]
 
     for key in dataset_keys:
@@ -61,7 +61,7 @@ def run(dataset_keys, model_keys, n_seeds, out_path=None):
                 # raw models (CART) get the same split, on the features before fuzzification
                 raw = RAW_LOADERS[key](seed) if key in RAW_LOADERS else (Xtr, ytr, Xte, yte)
             except Exception as exc:       # dataset unavailable: skip this seed, keep running
-                print(f"  !! {name}/graine {seed} INDISPONIBLE : {type(exc).__name__}: {exc}", flush=True)
+                print(f"  !! {name}/seed {seed} unavailable: {type(exc).__name__}: {exc}", flush=True)
                 continue
             for m in model_keys:
                 Xa, ya, Xb, yb = raw if MODELS[m][2] else (Xtr, ytr, Xte, yte)
@@ -71,7 +71,7 @@ def run(dataset_keys, model_keys, n_seeds, out_path=None):
                     timing[m].append(time.perf_counter() - t_fit)
                     s, b = evaluate(model, Xb, yb, task)
                 except Exception as exc:                  # a failing model must not stop the run
-                    print(f"  !! {name}/{m}/graine {seed} : {type(exc).__name__}: {exc}", flush=True)
+                    print(f"  !! {name}/{m}/seed {seed}: {type(exc).__name__}: {exc}", flush=True)
                     model, s, b = None, None, None    # else `model` keeps its previous value
                 scores[m].append(s)
                 bals[m].append(b)
@@ -98,24 +98,24 @@ def run(dataset_keys, model_keys, n_seeds, out_path=None):
                 cell += f" ({med_std(bals[m])})"
             cells.append(cell)
         block = [f"| **{name}** | {metric} | " + " | ".join(cells) + " |",
-                 f"| | *ajustement (s/graine)* | "
-                 + " | ".join(f"{np.median(timing[m]):.2f}" if timing[m] else "—"
+                 f"| | *fit (s/seed)* | "
+                 + " | ".join(f"{np.median(timing[m]):.2f}" if timing[m] else "-"
                               for m in model_keys) + " |"]
         if extra:
             pad = " |" * (len(model_keys) - 1)
-            block.append(f"| | *{extra.get('modele', 'V2')}, graine 0* | {extra['clauses']} unités · "
-                         f"{extra['literals']:.2f} littéraux/unité |" + pad)
+            block.append(f"| | *{extra.get('model', 'V2')}, seed 0* | {extra['clauses']} units, "
+                         f"{extra['literals']:.2f} literals/unit |" + pad)
             for b, rule in extra["rules"]:
-                block.append(f"| | *règle V2-Δ* | `{rule}` (B={b:.2f}) |" + pad)
+                block.append(f"| | *V2-Δ rule* | `{rule}` (B={b:.2f}) |" + pad)
         pad = " |" * (len(model_keys) - 1)
         for m in model_keys:
             if not tree_stats[m]:
                 continue
             med = {k: np.median([s[k] for s in tree_stats[m]]) for k in ("leaves", "depth", "tests")}
-            block.append(f"| | *{MODELS[m][0]}, structure* | {med['leaves']:.0f} feuilles (= règles) · "
-                         f"profondeur {med['depth']:.0f} · {med['tests']:.2f} tests/règle |" + pad)
+            block.append(f"| | *{MODELS[m][0]}, structure* | {med['leaves']:.0f} leaves (= rules), "
+                         f"depth {med['depth']:.0f}, {med['tests']:.2f} tests/rule |" + pad)
             for rule, value, n in tree_rules.get(m, []):
-                block.append(f"| | *règle CART* | `{rule}` → {value:.2f} ({n} ex.) |" + pad)
+                block.append(f"| | *CART rule* | `{rule}`: {value:.2f} ({n} examples) |" + pad)
         lines += block
         print("\n".join(block) + f"\n   ({time.time() - t0:.0f}s)", flush=True)
 
@@ -123,7 +123,7 @@ def run(dataset_keys, model_keys, n_seeds, out_path=None):
     if out_path:
         with open(out_path, "w") as f:
             f.write(text)
-        print(f"\n→ écrit dans {out_path}", flush=True)
+        print(f"\n-> written to {out_path}", flush=True)
     return text
 
 
@@ -131,9 +131,9 @@ def main():
     parser = argparse.ArgumentParser(
         description="50/50 benchmark: V2-Delta, the two networks of the papers and CART.")
     parser.add_argument("--seeds", type=int, default=10, help="number of seeds (default 10)")
-    parser.add_argument("--datasets", nargs="+", default=ORDER, choices=ORDER, metavar="JEU",
+    parser.add_argument("--datasets", nargs="+", default=ORDER, choices=ORDER, metavar="DATASET",
                         help=f"datasets to evaluate, among {ORDER} (default: all)")
-    parser.add_argument("--models", nargs="+", default=MODEL_ORDER, choices=MODEL_CHOICES, metavar="MODELE",
+    parser.add_argument("--models", nargs="+", default=MODEL_ORDER, choices=MODEL_CHOICES, metavar="MODEL",
                         help=f"models to evaluate, among {MODEL_CHOICES}")
     parser.add_argument("--out", default=None, help="output Markdown file")
     parser.add_argument("--inversion", default="complete", choices=["v3", "strauss", "complete"],

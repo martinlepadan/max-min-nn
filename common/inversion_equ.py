@@ -20,7 +20,7 @@ def upper_bound(t, b):
 
 
 def lower_bound(t, b):
-    """Least v such that equ(v, b) == t (dual of borne_haute)."""
+    """Least v such that equ(v, b) == t (dual of upper_bound)."""
     t = np.asarray(t, dtype=float)
     b = np.asarray(b, dtype=float)
     return np.maximum(np.where(t <= 1.0 - b, 0.0, t),
@@ -28,13 +28,13 @@ def lower_bound(t, b):
 
 
 def previous_target_strauss(A, b, t):
-    """Variant A: greatest solution y of mmp(A, y) <= borne_haute(t, b)."""
+    """Variant A: greatest solution y of mmp(A, y) <= upper_bound(t, b)."""
     return mip(np.asarray(A, dtype=float).T, upper_bound(t, b))
 
 
 def previous_target_complete(A, b, t, y0, tol=1e-12):
     """Variant B: the current activation `y0` capped at the greatest solution of variant A,
-    then raised, one component per row, until mmp(A, y) reaches borne_basse(t, b).
+    then raised, one component per row, until mmp(A, y) reaches lower_bound(t, b).
     Rows that cannot reach their lower bound are skipped."""
     A = np.asarray(A, dtype=float)
     u, l = upper_bound(t, b), lower_bound(t, b)
@@ -64,7 +64,7 @@ def _forward(A, b, y):
 
 def _test_one_layer(rng, n_trials=20000, tol=1e-9):
     """One layer: build t = _forward(A, b, y), invert it with both variants (B from a random
-    y0) and count the trials where the forward pass gives t back. Return (okA, okB, n_essais)."""
+    y0) and count the trials where the forward pass gives t back. Return (okA, okB, n_trials)."""
     okA = okB = 0
     for _ in range(n_trials):
         m, n = rng.integers(1, 7), rng.integers(1, 7)
@@ -82,7 +82,7 @@ def _test_one_layer(rng, n_trials=20000, tol=1e-9):
 def _test_deep(rng, depth, n_trials=4000, tol=1e-9):
     """Deep network: back-propagate a reachable target through `depth` layers, with current
     activations taken from another input than the one that produced the target, and count
-    the exact reconstructions. Return (okA, okB, n_essais)."""
+    the exact reconstructions. Return (okA, okB, n_trials)."""
     okA = okB = 0
     for _ in range(n_trials):
         widths = [int(rng.integers(2, 7)) for _ in range(depth + 1)]
@@ -121,8 +121,8 @@ def _test_deep(rng, depth, n_trials=4000, tol=1e-9):
 if __name__ == "__main__":
     rng = np.random.default_rng(0)
     okA, okB, n = _test_one_layer(rng)
-    print(f"1 couche      strauss {okA}/{n}   complete {okB}/{n}   (attendu 20000/20000 les deux)")
+    print(f"1 layer       strauss {okA}/{n}   complete {okB}/{n}   (expected 20000/20000 for both)")
     for depth in (2, 3, 4):
         okA, okB, n = _test_deep(rng, depth)
-        print(f"{depth} couches   strauss {okA/n:5.1%}   complete {okB/n:5.1%}   "
-              f"(attendu A~35/27/34%, B~79/70/69%)")
+        print(f"{depth} layers    strauss {okA/n:5.1%}   complete {okB/n:5.1%}   "
+              f"(expected A~35/27/34%, B~79/70/69%)")

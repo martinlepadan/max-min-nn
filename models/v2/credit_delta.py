@@ -108,9 +108,9 @@ def _layer(V, y, W, epochs, K, rng, block=64, trace=None):
             if len(mine):
                 A[i], _ = clause_repair(V[mine], y[mine], V, y)
         if trace is not None:
-            trace["couts"].append(cost.copy())
-            trace["grappes"].append(clusters)
-            trace["poids"].append(A.copy())
+            trace["costs"].append(cost.copy())
+            trace["clusters"].append(clusters)
+            trace["weights"].append(A.copy())
     return A, equ(mmp_batch(A, V), 0.0)
 
 
@@ -274,7 +274,7 @@ class V2Delta(FuzzyModel):
 
         A conjunction. Depending on the column, `v_j <= 1 - a` is a test on an input literal
         (`("low", j)`), on `u_p <= 1 - a` (`_lower`), or on `1 - u_p <= 1 - a`, that is
-        `u_p >= a` (`_upper`). Return `("ET", [...])`."""
+        `u_p >= a` (`_upper`). Return `("AND", [...])`."""
         if k < 0 or m >= len(self.layers[k]):
             return ("AND", [])
         base, A, W = self.layers[0].shape[1], self.layers[k][m], self.W(k)
@@ -294,7 +294,7 @@ class V2Delta(FuzzyModel):
             u_m <= 1 - a  <=>  there is j with A_mj >= a and v_j >= a
 
         A disjunction, with the comparison on `v_j` reversed. The thresholds `a` and `1 - a`
-        coincide only at `a = 1/2`. Return `("OU", [...])`."""
+        coincide only at `a = 1/2`. Return `("OR", [...])`."""
         if k < 0 or m >= len(self.layers[k]):
             return ("OR", [])
         base, A, W = self.layers[0].shape[1], self.layers[k][m], self.W(k)
