@@ -124,7 +124,8 @@ class V2Delta(FuzzyModel):
     EPOCHS = 5
     K = 2                # number of units that receive the floor of each positive example
     PRUNE = True         # prune after fitting
-    CRITERION = "score"    # pruning criterion: "score" (md/PRUNING_AND_RULES.md section 2.4) or "exact"
+    CRITERION = "score"  # pruning criterion: "score" (md/PRUNING_AND_RULES.md section 2.4),
+                         # "ratchet" or "exact"; see `prune`
 
     def __init__(self, layers, B, names=None):
         self.layers, self.B, self.names = list(layers), B, names
@@ -146,9 +147,11 @@ class V2Delta(FuzzyModel):
         return equ(mmp_batch(self.B[None, :], self._activations(X)), 1.0).ravel()
 
     @classmethod
-    def fit(cls, X, y, sizes=None, epochs=None, k=None, prune=None, names=None, seed=0):
+    def fit(cls, X, y, sizes=None, epochs=None, k=None, prune=None, criterion=None, names=None,
+            seed=0):
         sizes = list(cls.SIZES if sizes is None else sizes)
         prune = cls.PRUNE if prune is None else prune
+        criterion = cls.CRITERION if criterion is None else criterion
         E = cls.EPOCHS if epochs is None else epochs
         K = cls.K if k is None else k
 
@@ -161,7 +164,7 @@ class V2Delta(FuzzyModel):
             layers.append(A)
             V = np.hstack([L, U, 1.0 - U])
         m = cls(layers, chebyshev(U, y), names=literal_names(names, np.shape(X)[1], True))
-        return m.prune(X, y, criterion=cls.CRITERION, quick=False) if prune else m
+        return m.prune(X, y, criterion=criterion, quick=False) if prune else m
 
     def prune(self, X, y=None, eps=1e-9, criterion="score", support_min=0, quick=False):
         """Prune the network in place and return it. `(X, y)` must be training data.
@@ -173,9 +176,13 @@ class V2Delta(FuzzyModel):
 
         `criterion="exact"`, or `y=None`: a removal is acceptable if the prediction on `X` moves
         by at most `eps`. `criterion="score"`: if the quality on `(X, y)` (accuracy, or R2 for a
-        continuous target) does not drop. `quick=True` first removes, without a forward
+        continuous target) does not drop below the quality before pruning.
+        `criterion="ratchet"`: if it does not drop below the best quality reached so far, so
+        the quality on `(X, y)` can only go up. `quick=True` first removes, without a forward
         pass, the vetoes that never attain the max of their unit; their number is stored in
         `n_free`."""
+        if criterion not in ("exact", "score", "ratchet"):
+            raise ValueError(f"unknown pruning criterion: {criterion}")
         L = literals(np.asarray(X, float))
         ref = self._output(L)
         yv = None if y is None else np.asarray(y, float).ravel()
@@ -189,13 +196,23 @@ class V2Delta(FuzzyModel):
                 return 1.0 - np.sum((yv - p) ** 2) / max(np.sum((yv - yv.mean()) ** 2), 1e-12)
             return float(np.mean((p >= 0.5) == (yv >= 0.5)))
 
+        bar = [quality(ref)] if yv is not None else None     # best quality so far ("ratchet")
+
         def acceptable():
             """With "exact", the prediction stays within `eps` of the reference. With "score",
-            the quality on `(X, y)` does not drop; needs `y`."""
+            the quality on `(X, y)` does not drop below that of the reference. With "ratchet",
+            it does not drop below `bar`, which is then raised. "score" and "ratchet" need
+            `y`."""
             p = self._output(L)
             if criterion == "exact" or yv is None:
                 return np.abs(p - ref).max() <= eps
-            return quality(p) >= quality(ref) - eps
+            q = quality(p)
+            if criterion == "score":
+                return q >= quality(ref) - eps
+            if q < bar[0] - eps:
+                return False
+            bar[0] = max(bar[0], q)
+            return True
 
         alive = np.where(self.B > TOL)[0]
         self.layers[-1], self.B = self.layers[-1][alive], self.B[alive]
@@ -239,6 +256,8 @@ class V2Delta(FuzzyModel):
         self.layers[-1], self.B = self.layers[-1][kept], self.B[kept]
 
         ref = self._output(L)                               # 4. units no longer needed, smallest B first
+        if bar is not None:
+            bar[0] = max(bar[0], quality(ref))
         kept = list(range(len(self.B)))
         for i in sorted(range(len(self.B)), key=lambda t: self.B[t]):
             trial = [t for t in kept if t != i]

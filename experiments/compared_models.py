@@ -22,6 +22,11 @@ def fit_v2d(Xtr, ytr, task, seed):
     return V2Delta.fit(Xtr, ytr, seed=seed)
 
 
+def fit_v2d_ratchet(Xtr, ytr, task, seed):
+    """V2-Delta pruned with the "ratchet" criterion (see `V2Delta.prune`)."""
+    return V2Delta.fit(Xtr, ytr, criterion="ratchet", seed=seed)
+
+
 def fit_v1(Xtr, ytr, task, seed):
     """V1 (FuzzIEEE 2025): max-min neuron `mmp(A, z)`, trained by Sanchez inversion."""
     return NetBench.fit(V1Net, Xtr, ytr, seed=seed)
@@ -45,11 +50,12 @@ def fit_cartcv(Xtr, ytr, task, seed):
 # key: (column label, fitting function, takes the raw features)
 MODELS = {
     "v2d":      ("V2-Δ",              fit_v2d,      False),
+    "v2d_ratchet": ("V2-Δ (ratchet)", fit_v2d_ratchet, False),
     "v1":       ("V1 (as published)", fit_v1,       False),
     "v2":       ("V2 (as published)", fit_v2,       False),
     "cart":     ("CART (default)",    fit_cart,     True),
     "cartcv":   ("CART (CV depth)",   fit_cartcv,   True),
 }
-# Default order. `cartcv` is available through `--models cartcv`.
+# Default order. `v2d_ratchet` and `cartcv` are available through `--models`.
 MODEL_ORDER = ["v2d", "v1", "v2", "cart"]
-MODEL_CHOICES = MODEL_ORDER + ["cartcv"]
+MODEL_CHOICES = MODEL_ORDER + ["v2d_ratchet", "cartcv"]

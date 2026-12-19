@@ -24,6 +24,7 @@ from experiments.protocol import DATASET_KEYS, REAL_BLOCK_DATASETS, DATASET_NAME
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 BLUE = "#257de0"         # the proposed model, and "after pruning"
+ORANGE = "#f47230"       # the proposed model with ratchet pruning
 GREY = "#666666"         # reference models, and "before pruning"
 TEXT = "#191919"
 SOFT = "#666666"         # axis labels and ticks
@@ -74,7 +75,8 @@ def _comparison(store, block, datasets, models, title):
                              sharey=True)
     for ax, dataset in zip(axes, datasets):
         task = raw_dataset(dataset)[2]
-        rows = [(MODELS[m][0], cells[dataset, m]["scores"], BLUE if m == "v2d" else GREY)
+        colours = {"v2d": BLUE, "v2d_ratchet": ORANGE}
+        rows = [(MODELS[m][0], cells[dataset, m]["scores"], colours.get(m, GREY))
                 for m in models]
         _seed_rows(ax, rows)
         _style(ax)
@@ -95,7 +97,8 @@ def figure_models(store):
 
 
 def figure_real(store):
-    return _comparison(store, "real", REAL_BLOCK_DATASETS, ["v2d", "cart", "cartcv"],
+    return _comparison(store, "real", REAL_BLOCK_DATASETS,
+                       ["v2d", "v2d_ratchet", "cart", "cartcv"],
                        "Real datasets: out-of-fold accuracy per seed (dots) and median (tick)")
 
 

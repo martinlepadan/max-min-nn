@@ -648,7 +648,7 @@ def render_fuzz(cfg, store):
 
 # Block 15: real (real datasets, against CART)
 
-REAL_MODELS = ["v2d", "cart", "cartcv"]
+REAL_MODELS = ["v2d", "v2d_ratchet", "cart", "cartcv"]
 
 def _c_real(cfg, dataset, m):
     r = scores_per_seed(dataset, cfg, lambda ctx: _fit_model(ctx, m), with_balanced=True)
@@ -742,7 +742,8 @@ register("fuzzification", "What fuzzification costs", cells_fuzz, render_fuzz,
            "each encoding with the default encoding, fold by fold.")
 register("real", "Six real datasets", cells_real, render_real,
            "V2-Δ with no per-dataset tuning, against CART with the scikit-learn defaults and "
-           "CART whose depth is chosen by cross-validation on the training fold. Numerical "
+           "CART whose depth is chosen by cross-validation on the training fold. "
+           "\"V2-Δ (ratchet)\" is the same fit pruned with `criterion=\"ratchet\"`. Numerical "
            "features are encoded in three degrees (percentiles 20/50/80 of the training fold), "
            "categorical features as indicators; CART receives the raw features. Accuracy, "
            "median ± std over the seeds, with the median balanced accuracy in parentheses.")
